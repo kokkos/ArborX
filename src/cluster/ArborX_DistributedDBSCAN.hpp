@@ -105,6 +105,9 @@ void dbscan(MPI_Comm comm, ExecutionSpace const &space,
   Kokkos::resize(space, labels, n_local);
   // Avoid communicating noise points
   std::uint64_t num_compressed;
+#if KOKKOS_VERSION_LESS(5, 3, 0) // FIXME
+  num_compressed = 0;
+#endif
   Kokkos::parallel_scan(
       prefix + "compress", Kokkos::RangePolicy(space, 0, n_ghost),
       KOKKOS_LAMBDA(std::uint64_t i, std::uint64_t & update, bool is_final) {
