@@ -18,7 +18,9 @@
 #include <detail/ArborX_Distributor.hpp>
 #include <detail/ArborX_Predicates.hpp>
 #include <detail/ArborX_TreeConstruction.hpp>
+#include <detail/ArborX_UnionFind.hpp>
 #include <kokkos_ext/ArborX_KokkosExtKernelStdAlgorithms.hpp>
+#include <kokkos_ext/ArborX_KokkosExtStdAlgorithms.hpp>
 #include <kokkos_ext/ArborX_KokkosExtViewHelpers.hpp>
 #include <misc/ArborX_SortUtils.hpp>
 
@@ -517,56 +519,80 @@ void sortAndFilterMergePairs(ExecutionSpace const &space,
   if (merge_pairs.size() == 0)
     return;
 
-  Kokkos::sort(space, merge_pairs);
+  if ((long long)merge_pairs.size() >
+      (long long)std::numeric_limits<int>::max() / 2)
+    Kokkos::abort("Too many merge pairs to sort/filter");
 
-  int const n = merge_pairs.size();
+  using MemorySpace = typename MergePairs::memory_space;
+  using Labels = Kokkos::View<int *, MemorySpace>;
+  using Indices = Kokkos::View<long long *, MemorySpace>;
 
+  int const num_merge_pairs = merge_pairs.size();
+  Indices vertices(Kokkos::view_alloc(space, Kokkos::WithoutInitializing,
+                                      prefix + "vertices"),
+                   2 * num_merge_pairs);
+  Kokkos::parallel_for(
+      prefix + "collect_vertices",
+      Kokkos::RangePolicy(space, 0, num_merge_pairs), KOKKOS_LAMBDA(int i) {
+        vertices(2 * i) = merge_pairs(i).from;
+        vertices(2 * i + 1) = merge_pairs(i).to;
+      });
+  Kokkos::sort(space, vertices);
+
+  auto unique_vertices =
+      KokkosExt::cloneWithoutInitializingNorCopying(space, vertices);
+  int num_unique_vertices;
+  Kokkos::parallel_scan(
+      prefix + "unique_vertices",
+      Kokkos::RangePolicy(space, 0, vertices.size()),
+      KOKKOS_LAMBDA(int i, int &update, bool is_final) {
+        if (i > 0 && vertices(i) == vertices(i - 1))
+          return;
+        if (is_final)
+          unique_vertices(update) = vertices(i);
+        ++update;
+      },
+      num_unique_vertices);
+  Kokkos::resize(space, unique_vertices, num_unique_vertices);
+
+  Labels labels(
+      Kokkos::view_alloc(space, Kokkos::WithoutInitializing, prefix + "labels"),
+      num_unique_vertices);
+  KokkosExt::iota(space, labels);
+  UnionFind<Labels> union_find(labels);
+
+  Kokkos::parallel_for(
+      prefix + "union_merge_pairs",
+      Kokkos::RangePolicy(space, 0, num_merge_pairs), KOKKOS_LAMBDA(int i) {
+        auto lower_bound = [&v = unique_vertices](long long x) {
+          return KokkosExt::lower_bound(v.data(), v.data() + v.size(), x) -
+                 v.data();
+        };
+        union_find.merge(lower_bound(merge_pairs(i).from),
+                         lower_bound(merge_pairs(i).to));
+      });
+
+  // Emit a star for each component. Since unique_vertices is sorted, the
+  // representative has the smallest label and the resulting pairs are already
+  // sorted by their unique "from" labels, as required by relabel().
   auto new_merge_pairs =
       KokkosExt::cloneWithoutInitializingNorCopying(space, merge_pairs);
-
-  int num_unique;
+  int num_new_merge_pairs;
   Kokkos::parallel_scan(
-      prefix + "filter", Kokkos::RangePolicy(space, 0, n),
+      prefix + "emit_component_stars",
+      Kokkos::RangePolicy(space, 0, num_unique_vertices),
       KOKKOS_LAMBDA(int i, int &update, bool is_final) {
-        // For the same "from" value we are only intested in the lowest "to".
-        // As the merge pairs are sorted, we just need to grab the first one
-        // from the sequence with the same "from".
-        if (i > 0 && merge_pairs(i).from == merge_pairs(i - 1).from)
+        int representative = union_find.representative(i);
+        if (representative == i)
           return;
-
         if (is_final)
-          new_merge_pairs(update) = merge_pairs(i);
+          new_merge_pairs(update) = {unique_vertices(i),
+                                     unique_vertices(representative)};
         ++update;
-
-        // Insert other connections that may be required on other ranks
-        // FIXME: I need to convince myself that this is truly necessary, or
-        // if it's a fix for something that should be addressed in a different
-        // place
-        auto from_i = merge_pairs(i).from;
-        auto to = merge_pairs(i).to;
-        int j = i + 1;
-        while (j < n && merge_pairs(j).from == from_i)
-        {
-          if (merge_pairs(j).to != merge_pairs(j - 1).to)
-          {
-            if (is_final)
-            {
-              KOKKOS_ASSERT(merge_pairs(j).to != to);
-              new_merge_pairs(update) = {merge_pairs(j).to, to};
-            }
-            ++update;
-          }
-          ++j;
-        }
       },
-      num_unique);
-  Kokkos::resize(space, new_merge_pairs, num_unique);
+      num_new_merge_pairs);
+  Kokkos::resize(space, new_merge_pairs, num_new_merge_pairs);
   merge_pairs = new_merge_pairs;
-
-  // Re-sort after reinsertion
-  // FIXME: I don't know whether we have duplicates here or not. If we do, I
-  // don't think it matters
-  Kokkos::sort(space, merge_pairs);
 }
 
 template <typename ExecutionSpace, typename Pairs>
