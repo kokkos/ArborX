@@ -6,7 +6,7 @@ workflows:
     '.github/workflows/codeql.yml':
         - 'actions/checkout@v7.0.1'
         - 'github/codeql-action@v4.39.1'
-        - 'step-security/harden-runner@v2.22.0'
+        - 'step-security/harden-runner@v2.23.0'
     '.github/workflows/docs.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/deploy-pages@v5.0.1'
@@ -126,8 +126,8 @@ dependencies:
         repo_id: 383070686
         uses:
             - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
-    'step-security/harden-runner@v2.22.0':
-        ref: 'v2.22.0'
-        commit: 'sha1-351661ca32ac09a36dc5ee2d536e3128f2a3c8ed'
+    'step-security/harden-runner@v2.23.0':
+        ref: 'v2.23.0'
+        commit: 'sha1-aebdcf6156ab6691adf63218240e476564a1ed4c'
         owner_id: 88700172
         repo_id: 422287306
