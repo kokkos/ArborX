@@ -21,6 +21,7 @@ html_logo = "../logos/arborx_logo_v1.0.svg"
 html_favicon = "../logos/arborx_logo_v1.0.svg"
 html_static_path = ["_static"]
 html_css_files = ["arborx.css"]
+templates_path = ["_templates"]
 
 html_theme_options = {
     "source_repository": "https://github.com/kokkos/ArborX/",
