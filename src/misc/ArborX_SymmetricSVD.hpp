@@ -113,11 +113,11 @@ jacobiRotationCoefficients(Value a, Value b, Value c, Value &x, Value &y,
   // Golub, Gene H.; Van Loan, Charles F. (1996), Matrix Computations (3rd ed.),
   // Baltimore: Johns Hopkins University Press, ISBN 978-0-8018-5414-9
   auto tau = (c - a) / (2 * b);
-  auto tan_theta = Kokkos::copysign(
-      1 / (Kokkos::abs(tau) + Kokkos::sqrt(1 + tau * tau)), tau);
+  auto tan_theta =
+      Kokkos::copysign(1 / (Kokkos::abs(tau) + Kokkos::hypot(1, tau)), tau);
 
   // FIXME: use rhypot
-  cos_theta = Kokkos::rsqrt(1 + tan_theta * tan_theta);
+  cos_theta = 1 / Kokkos::hypot(1, tan_theta);
   sin_theta = -tan_theta * cos_theta;
 
   x = a - tan_theta * b;
