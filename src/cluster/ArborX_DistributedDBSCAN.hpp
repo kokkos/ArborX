@@ -12,7 +12,6 @@
 #ifndef ARBORX_DISTRIBUTED_DBSCAN_HPP
 #define ARBORX_DISTRIBUTED_DBSCAN_HPP
 
-#include "kokkos_ext/ArborX_KokkosExtStdAlgorithms.hpp" // FIXME: remove
 #include <ArborX_DBSCAN.hpp>
 #include <detail/ArborX_AccessTraits.hpp>
 #include <detail/ArborX_DistributedDBSCANHelpers.hpp>

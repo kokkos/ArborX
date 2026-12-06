@@ -283,6 +283,15 @@ void computeRanksTo(MPI_Comm comm, ExecutionSpace const &space,
         ++update;
       },
       num_primitives);
+
+  if (num_primitives == 0)
+  {
+    KokkosExt::reallocWithoutInitializing(space, offsets, points.size() + 1);
+    Kokkos::deep_copy(space, offsets, 0);
+    KokkosExt::reallocWithoutInitializing(space, ranks_to, 0);
+    return;
+  }
+
   Kokkos::resize(space, primitives, num_primitives);
   Kokkos::resize(space, global_boxes, 0); // free space
 
@@ -305,6 +314,16 @@ void forwardNeighbors(MPI_Comm comm, ExecutionSpace space, Points const &points,
 
   using Point = typename Points::value_type;
 
+  int comm_size;
+  MPI_Comm_size(comm, &comm_size);
+  if (comm_size == 1)
+  {
+    Kokkos::resize(space, ghost_points, 0);
+    Kokkos::resize(space, ghost_ids, 0);
+    Kokkos::resize(space, ghost_ranks, 0);
+    return;
+  }
+
   Kokkos::View<std::uint64_t *, MemorySpace> offsets(prefix + "offsets", 0);
   Kokkos::View<int *, MemorySpace> ranks_to(prefix + "ranks_to", 0);
   computeRanksTo(comm, space, points, eps, offsets, ranks_to);
@@ -315,10 +334,14 @@ void forwardNeighbors(MPI_Comm comm, ExecutionSpace space, Points const &points,
   auto const n_exports = ranks_to.size();
   auto const n_imports = distributor.createFromSends(space, ranks_to);
 
-  // If tree is empty (running on one rank), the offsets.size() will consist of
-  // only one element, independent of the number of points.
-  // FIXME: not 100% sure what's going on. We construct a tree based on an
-  // invalid box. What's supposed to happen in this case?
+  if (n_exports == 0 && n_imports == 0)
+  {
+    Kokkos::resize(space, ghost_points, 0);
+    Kokkos::resize(space, ghost_ids, 0);
+    Kokkos::resize(space, ghost_ranks, 0);
+    return;
+  }
+
   std::uint64_t const n_offset_points =
       (offsets.size() > 0 ? offsets.size() - 1 : 0);
 
@@ -327,12 +350,13 @@ void forwardNeighbors(MPI_Comm comm, ExecutionSpace space, Points const &points,
         Kokkos::view_alloc(space, Kokkos::WithoutInitializing,
                            prefix + "::export_points"),
         n_exports);
-    Kokkos::parallel_for(
-        prefix + "fill_export_points",
-        Kokkos::RangePolicy(space, 0, n_offset_points), KOKKOS_LAMBDA(int i) {
-          for (auto j = offsets(i); j < offsets(i + 1); ++j)
-            export_points(j) = points(i);
-        });
+    if (n_exports > 0)
+      Kokkos::parallel_for(
+          prefix + "fill_export_points",
+          Kokkos::RangePolicy(space, 0, n_offset_points), KOKKOS_LAMBDA(int i) {
+            for (auto j = offsets(i); j < offsets(i + 1); ++j)
+              export_points(j) = points(i);
+          });
     KokkosExt::reallocWithoutInitializing(space, ghost_points, n_imports);
     distributor.doPostsAndWaits(space, export_points, ghost_points);
   }
@@ -342,12 +366,13 @@ void forwardNeighbors(MPI_Comm comm, ExecutionSpace space, Points const &points,
         Kokkos::view_alloc(space, Kokkos::WithoutInitializing,
                            prefix + "export_ids"),
         n_exports);
-    Kokkos::parallel_for(
-        prefix + "fill_export_ids",
-        Kokkos::RangePolicy(space, 0, n_offset_points), KOKKOS_LAMBDA(int i) {
-          for (auto j = offsets(i); j < offsets(i + 1); ++j)
-            export_ids(j) = i;
-        });
+    if (n_exports > 0)
+      Kokkos::parallel_for(
+          prefix + "fill_export_ids",
+          Kokkos::RangePolicy(space, 0, n_offset_points), KOKKOS_LAMBDA(int i) {
+            for (auto j = offsets(i); j < offsets(i + 1); ++j)
+              export_ids(j) = i;
+          });
     KokkosExt::reallocWithoutInitializing(space, ghost_ids, n_imports);
     distributor.doPostsAndWaits(space, export_ids, ghost_ids);
   }
@@ -360,7 +385,8 @@ void forwardNeighbors(MPI_Comm comm, ExecutionSpace space, Points const &points,
         Kokkos::view_alloc(space, Kokkos::WithoutInitializing,
                            prefix + "export_ranks"),
         n_exports);
-    Kokkos::deep_copy(space, export_ranks, comm_rank);
+    if (n_exports > 0)
+      Kokkos::deep_copy(space, export_ranks, comm_rank);
     KokkosExt::reallocWithoutInitializing(space, ghost_ranks, n_imports);
     distributor.doPostsAndWaits(space, export_ranks, ghost_ranks);
   }
