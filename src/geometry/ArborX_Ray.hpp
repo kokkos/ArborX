@@ -207,7 +207,7 @@ template <typename Coordinate>
 KOKKOS_INLINE_FUNCTION auto rotate2D(Point<3, Coordinate> const &point)
 {
   Point<3, Coordinate> point_star;
-  auto r = std::sqrt(point[0] * point[0] + point[1] * point[1]);
+  auto r = Kokkos::hypot(point[0], point[1]);
   if (point[0] != 0)
   {
     point_star[0] = (point[0] > 0 ? 1 : -1) * r;

@@ -633,7 +633,7 @@ struct intersects<EllipsoidTag, BoxTag, Ellipsoid, Box>
       is_sphere &= (rmt[0][0] == rmt[2][2] && rmt[0][2] == 0 && rmt[1][2] == 0);
     if (is_sphere)
     {
-      Coordinate const r = 1 / Kokkos::sqrt(rmt[0][0]);
+      Coordinate const r = Kokkos::rsqrt(rmt[0][0]);
       return ::ArborX::intersects(Sphere{ellipsoid.centroid(), r}, box);
     }
 
