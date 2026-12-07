@@ -1,0 +1,139 @@
+{% extends "!page.html" %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+(() => {
+  const input = document.getElementById("application-search");
+  const areaFilter = document.getElementById("application-area-filter");
+  const statusFilter = document.getElementById("application-status-filter");
+  const resultCount = document.getElementById("application-result-count");
+  const table = document.querySelector("table#applications-list.docutils");
+  if (!input || !areaFilter || !statusFilter || !resultCount || !table) return;
+  const rows = Array.from(table.querySelectorAll("tbody tr"));
+  const originalOrder = new Map(rows.map((row, index) => [row, index]));
+  let sortColumn = -1;
+  let sortDirection = 0;
+  table.tHead.rows[0].replaceChildren(...["Application", "Area", "Status", "Institution", "Contact", "Artifacts"].map((label) => {
+    const cell = document.createElement("th");
+    cell.scope = "col";
+    cell.textContent = label;
+    return cell;
+  }));
+  const sortableColumns = [0, 2, 3];
+  sortableColumns.forEach((column) => {
+    const heading = table.tHead.rows[0].cells[column];
+    const label = heading.textContent;
+    heading.tabIndex = 0;
+    heading.setAttribute("aria-sort", "none");
+    heading.setAttribute("aria-label", `${label}, activate to sort`);
+    heading.addEventListener("click", () => {
+      sortDirection = sortColumn === column ? -sortDirection : 1;
+      sortColumn = column;
+      sortableColumns.forEach((index) => {
+        const sortableHeading = table.tHead.rows[0].cells[index];
+        const direction = index === sortColumn ? (sortDirection === 1 ? "ascending" : "descending") : "none";
+        sortableHeading.setAttribute("aria-sort", direction);
+        sortableHeading.setAttribute("aria-label", direction === "none" ? `${sortableHeading.textContent}, activate to sort` : `${sortableHeading.textContent}, sorted ${direction}; activate to reverse`);
+      });
+      update();
+    });
+    heading.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        heading.click();
+      }
+    });
+  });
+  rows.forEach((row) => {
+    const cells = Array.from(row.cells);
+    row.dataset.searchable = row.textContent.toLocaleLowerCase();
+    const applicationName = cells[0].textContent.trim();
+    const website = cells[3].textContent.trim();
+    let websiteHref = "";
+    try {
+      const websiteUrl = new URL(website);
+      if (websiteUrl.protocol === "http:" || websiteUrl.protocol === "https:") websiteHref = websiteUrl.href;
+    } catch {}
+    if (["private", "(not publicly available)"].includes(website.toLocaleLowerCase())) {
+      const applicationNameWithLock = document.createElement("span");
+      applicationNameWithLock.className = "application-name-with-lock";
+      const lock = document.createElement("span");
+      lock.className = "application-private";
+      lock.setAttribute("aria-label", `${applicationName} is private`);
+      lock.title = "Private or proprietary application";
+      lock.innerHTML = '<svg aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M4.5 6V4.5a3.5 3.5 0 0 1 7 0V6h1A1.5 1.5 0 0 1 14 7.5v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 13.5v-6A1.5 1.5 0 0 1 3.5 6h1Zm1.5 0h4V4.5a2 2 0 0 0-4 0V6Zm2 2a1.25 1.25 0 0 0-.75 2.25v1.5h1.5v-1.5A1.25 1.25 0 0 0 8 8Z"/></svg>';
+      applicationNameWithLock.textContent = applicationName;
+      applicationNameWithLock.append(lock);
+      cells[0].replaceChildren(applicationNameWithLock);
+    } else if (websiteHref) {
+      const link = document.createElement("a");
+      link.href = websiteHref;
+      link.textContent = applicationName;
+      link.rel = "noopener noreferrer";
+      link.target = "_blank";
+      cells[0].replaceChildren(link);
+    }
+    if (!cells[7].textContent.trim()) cells[7].textContent = "–";
+    const contact = document.createElement("td");
+    const contactName = cells[5].textContent.trim();
+    const emailLink = cells[6].querySelector('a[href^="mailto:"]');
+    if (contactName && emailLink) {
+      const link = document.createElement("a");
+      link.href = emailLink.getAttribute("href");
+      link.textContent = contactName;
+      contact.append(link);
+    } else if (contactName) {
+      contact.textContent = contactName;
+    } else {
+      contact.textContent = "–";
+    }
+    row.replaceChildren(cells[0], cells[1], cells[4], cells[2], contact, cells[7]);
+    const areaTags = cells[1].textContent.split(";").map((area) => area.trim()).filter(Boolean);
+    const areaList = document.createElement("span");
+    areaList.className = "application-area-tags";
+    areaList.append(...areaTags.map((area) => {
+      const tag = document.createElement("span");
+      tag.className = "application-tag";
+      tag.textContent = area;
+      return tag;
+    }));
+    cells[1].replaceChildren(areaList);
+    const statusTag = document.createElement("span");
+    statusTag.className = `application-tag application-status--${cells[4].textContent.trim().toLocaleLowerCase()}`;
+    statusTag.textContent = cells[4].textContent.trim();
+    cells[4].replaceChildren(statusTag);
+  });
+  const addOptions = (select, values) => {
+    [...new Set(values)].sort().forEach((value) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      select.append(option);
+    });
+  };
+  addOptions(areaFilter, rows.flatMap((row) => Array.from(row.cells[1].querySelectorAll(".application-tag"), (tag) => tag.textContent.trim())));
+  addOptions(statusFilter, rows.map((row) => row.cells[2].textContent.trim()));
+  const update = () => {
+    const query = input.value.trim().toLocaleLowerCase();
+    rows.sort((a, b) => {
+      const comparison = sortColumn < 0 ? 0 : a.cells[sortColumn].textContent.trim().localeCompare(b.cells[sortColumn].textContent.trim(), undefined, { sensitivity: "base" });
+      return sortDirection * comparison || originalOrder.get(a) - originalOrder.get(b);
+    }).forEach((row) => table.tBodies[0].append(row));
+    let visibleCount = 0;
+    rows.forEach((row) => {
+      const matchesQuery = row.dataset.searchable.includes(query);
+      const matchesArea = !areaFilter.value || Array.from(row.cells[1].querySelectorAll(".application-tag")).some((tag) => tag.textContent.trim() === areaFilter.value);
+      const matchesStatus = !statusFilter.value || row.cells[2].textContent.trim() === statusFilter.value;
+      row.hidden = !(matchesQuery && matchesArea && matchesStatus);
+      if (!row.hidden) visibleCount++;
+    });
+    resultCount.textContent = `${visibleCount} ${visibleCount === 1 ? "application" : "applications"}`;
+  };
+  input.addEventListener("input", update);
+  areaFilter.addEventListener("change", update);
+  statusFilter.addEventListener("change", update);
+  update();
+})();
+</script>
+{% endblock scripts %}
