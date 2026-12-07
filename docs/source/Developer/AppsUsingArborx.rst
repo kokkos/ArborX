@@ -1,8 +1,5 @@
 Applications using ArborX
 =========================
-.. note::
-
-   If you don't see your application here, please let ArborX developers know.
 
 .. raw:: html
 

@@ -50,7 +50,7 @@ body[data-theme="dark"] {
   }
 }
 
-#applications-list table {
+table#applications-list {
   width: 100%;
   border: 0;
   border-radius: 0;

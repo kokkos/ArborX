@@ -8,7 +8,7 @@
   const areaFilter = document.getElementById("application-area-filter");
   const statusFilter = document.getElementById("application-status-filter");
   const resultCount = document.getElementById("application-result-count");
-  const table = document.querySelector("#applications-list table.docutils");
+  const table = document.querySelector("table#applications-list.docutils");
   if (!input || !areaFilter || !statusFilter || !resultCount || !table) return;
   const rows = Array.from(table.querySelectorAll("tbody tr"));
   const originalOrder = new Map(rows.map((row, index) => [row, index]));
