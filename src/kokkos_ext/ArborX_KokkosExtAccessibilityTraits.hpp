@@ -19,23 +19,19 @@
 namespace ArborX::Details::KokkosExt
 {
 
-template <typename MemorySpace, typename ExecutionSpace, typename = void>
-struct is_accessible_from : std::false_type
+template <typename MemorySpace, typename ExecutionSpace>
+struct is_accessible_from
+    : std::bool_constant<
+          Kokkos::SpaceAccessibility<ExecutionSpace, MemorySpace>::accessible>
 {
   static_assert(Kokkos::is_memory_space<MemorySpace>::value);
   static_assert(Kokkos::is_execution_space<ExecutionSpace>::value);
 };
 
-template <typename MemorySpace, typename ExecutionSpace>
-struct is_accessible_from<MemorySpace, ExecutionSpace,
-                          std::enable_if_t<Kokkos::SpaceAccessibility<
-                              ExecutionSpace, MemorySpace>::accessible>>
-    : std::true_type
-{};
-
 template <typename View>
 struct is_accessible_from_host
-    : public is_accessible_from<typename View::memory_space, Kokkos::HostSpace>
+    : public is_accessible_from<typename View::memory_space,
+                                Kokkos::HostSpace::execution_space>
 {
   static_assert(Kokkos::is_view<View>::value);
 };
