@@ -193,9 +193,7 @@ performQueries(RTree<Indexable> const &rtree, UserPredicates const &predicates)
   namespace KokkosExt = ArborX::Details::KokkosExt;
 
   using Predicates = ArborX::Details::AccessValues<UserPredicates>;
-  static_assert(
-      KokkosExt::is_accessible_from<typename Predicates::memory_space,
-                                    Kokkos::DefaultHostExecutionSpace>::value);
+  static_assert( KokkosExt::is_accessible_from_host<Predicates>::value);
   Predicates queries{predicates}; // NOLINT
 
   using Value = typename RTree<Indexable>::value_type;
