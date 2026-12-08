@@ -31,7 +31,7 @@ struct is_accessible_from
 template <typename View>
 struct is_accessible_from_host
     : public is_accessible_from<typename View::memory_space,
-                                Kokkos::HostSpace::execution_space>
+                                Kokkos::DefaultHostExecutionSpace>
 {
   static_assert(Kokkos::is_view<View>::value);
 };
