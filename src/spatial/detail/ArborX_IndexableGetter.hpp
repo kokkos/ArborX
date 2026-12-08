@@ -68,7 +68,8 @@ struct Indexables
 
   using memory_space = typename Values::memory_space;
 
-  KOKKOS_FUNCTION decltype(auto) operator()(int i) const
+  template <std::integral IndexType>
+  KOKKOS_FUNCTION decltype(auto) operator()(IndexType i) const
   {
     return _indexable_getter(_values(i));
   }

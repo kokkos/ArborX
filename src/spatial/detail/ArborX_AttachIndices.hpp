@@ -51,7 +51,8 @@ public:
   {
     return Access::size(self._values);
   }
-  KOKKOS_FUNCTION static auto get(Self const &self, int i)
+  template <std::integral IndexType>
+  KOKKOS_FUNCTION static auto get(Self const &self, IndexType i)
   {
     if constexpr (Details::Concepts::Predicates<Values>)
       return attach(Access::get(self._values, i), Index(i));
