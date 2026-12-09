@@ -466,13 +466,18 @@ void computeMergePairs(ExecutionSpace const &space, CorePoints const &is_core,
   Kokkos::Profiling::ScopedRegion guard(prefix);
   prefix += "::";
 
-  auto const num_offsets = ghost_offsets.size();
+  KOKKOS_ASSERT(ghost_ids.size() == ghost_labels.size());
 
   Kokkos::resize(Kokkos::view_alloc(space, Kokkos::WithoutInitializing),
                  merge_pairs, ghost_labels.size());
+
+  if (ghost_labels.size() == 0)
+    return;
+
   int num_merge_pairs;
   Kokkos::parallel_scan(
-      prefix + "process_labels", Kokkos::RangePolicy(space, 0, num_offsets - 1),
+      prefix + "process_labels",
+      Kokkos::RangePolicy(space, 0, ghost_offsets.size() - 1),
       KOKKOS_LAMBDA(int const i, int &update, bool is_final) {
         auto const begin = ghost_offsets(i);
         auto const end = ghost_offsets(i + 1);
@@ -542,11 +547,11 @@ void sortAndFilterMergePairs(ExecutionSpace const &space,
   Kokkos::Profiling::ScopedRegion guard(prefix);
   prefix += "::";
 
-  if (merge_pairs.size() == 0)
+  auto const n = merge_pairs.size();
+  if (n == 0)
     return;
 
-  if ((long long)merge_pairs.size() >
-      (long long)std::numeric_limits<int>::max() / 2)
+  if ((long long)n > (long long)std::numeric_limits<int>::max() / 2)
     Kokkos::abort("Too many merge pairs to sort/filter");
 
   using MemorySpace = typename MergePairs::memory_space;
