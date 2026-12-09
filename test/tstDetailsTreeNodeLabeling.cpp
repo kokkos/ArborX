@@ -45,7 +45,7 @@ struct MockBVH
 HAPPY_TREE_FRIENDS_GET_CHILDREN_SPECIALIZATION(
     Kokkos::DefaultExecutionSpace::memory_space)
 #if defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP) ||               \
-    defined(KOKKOS_ENABLE_SYCL) || defined(KOKKOS_ENABLE_OPENMPTARGET)
+    defined(KOKKOS_ENABLE_SYCL) || defined(KOKKOS_ENABLE_NEXTSILICON)
 static_assert(!std::is_same<Kokkos::DefaultExecutionSpace::memory_space,
                             Kokkos::HostSpace>::value);
 HAPPY_TREE_FRIENDS_GET_CHILDREN_SPECIALIZATION(Kokkos::HostSpace)

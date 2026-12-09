@@ -100,6 +100,15 @@ void register_bvh_benchmarks(Spec const &spec)
   if (spec.backends == "sycl")
     throw std::runtime_error("SYCL backend not available!");
 #endif
+
+#ifdef KOKKOS_ENABLE_NEXTSILICON
+  if (spec.backends == "all" || spec.backends == "nextsilicon")
+    BVHBenchmarkRegistration<Kokkos::Experimental::NextSilicon>(
+        spec, "ArborX::BVH<NextSilicon>");
+#else
+  if (spec.backends == "nextsilicon")
+    throw std::runtime_error("NextSilicon backend not available!");
+#endif
 }
 
 void register_boostrtree_benchmarks(Spec const &spec)
