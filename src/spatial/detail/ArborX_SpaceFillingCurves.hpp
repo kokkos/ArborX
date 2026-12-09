@@ -84,9 +84,13 @@ projectOntoSpaceFillingCurve(ExecutionSpace const &space, Values const &values,
   static_assert(std::is_same_v<typename LinearOrdering::value_type,
                                decltype(curve(scene_bounding_box, values(0)))>);
 
+  using IndexType = typename LinearOrdering::index_type;
+
   Kokkos::parallel_for(
       "ArborX::SpaceFillingCurve::project_onto_space_filling_curve",
-      Kokkos::RangePolicy(space, 0, values.size()), KOKKOS_LAMBDA(int i) {
+      Kokkos::RangePolicy<ExecutionSpace, Kokkos::IndexType<IndexType>>(
+          space, 0, values.size()),
+      KOKKOS_LAMBDA(IndexType i) {
         linear_ordering_indices(i) = curve(scene_bounding_box, values(i));
       });
 }
