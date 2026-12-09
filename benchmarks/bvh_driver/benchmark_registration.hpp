@@ -83,8 +83,7 @@ struct Spec
 
     if (!(backends == "all" || backends == "serial" || backends == "openmp" ||
           backends == "threads" || backends == "cuda" || backends == "rtree" ||
-          backends == "hip" || backends == "sycl" ||
-          backends == "openmptarget"))
+          backends == "hip" || backends == "sycl" || backends == "nextsilicon"))
       throw std::runtime_error("Backend " + backends + " invalid!");
   }
 

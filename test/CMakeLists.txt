@@ -17,11 +17,14 @@ endif()
 if(Kokkos_ENABLE_SYCL)
   list(APPEND ARBORX_DEVICE_TYPES Kokkos::SYCL::device_type)
 endif()
+if(Kokkos_ENABLE_NEXTSILICON)
+  list(APPEND ARBORX_DEVICE_TYPES Kokkos::Experimental::NextSilicon::device_type)
+endif()
 
 string(REPLACE ";" "," ARBORX_DEVICE_TYPES "${ARBORX_DEVICE_TYPES}")
 
 if(NOT ARBORX_DEVICE_TYPES)
-  message(SEND_ERROR "Kokkos_DEVICES must include at least one of 'SERIAL', 'OPENMP', 'CUDA', 'HIP', 'OPENMPTARGET', 'SYCL' or 'THREADS'!")
+  message(SEND_ERROR "Kokkos_DEVICES must include at least one of 'SERIAL', 'OPENMP', 'CUDA', 'HIP', 'NEXTSILICON', 'SYCL' or 'THREADS'!")
 endif()
 
 configure_file(ArborX_EnableDeviceTypes.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/ArborX_EnableDeviceTypes.hpp @ONLY)
