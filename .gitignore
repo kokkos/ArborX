@@ -1,7 +1,2 @@
-*~
-*.swp
-.#*
-/build*
-.vscode
 docs/generated_docs/**
 CMakeUserPresets.json
