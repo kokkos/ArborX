@@ -128,7 +128,7 @@ private:
     constexpr auto eps = 5 * std::numeric_limits<Coordinate>::epsilon();
     for (int d = 0; d < DIM; ++d)
     {
-      if (std::abs(_h[d] / min_corner[d]) < eps)
+      if (min_corner[d] != 0 && std::abs(_h[d] / min_corner[d]) < eps)
         throw std::runtime_error(
             "ArborX exception: FDBSCAN-DenseBox algorithm will experience loss "
             "of precision, undetectably producing wrong results. Please switch "
