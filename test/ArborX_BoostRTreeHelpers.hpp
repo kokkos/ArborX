@@ -193,9 +193,8 @@ performQueries(RTree<Indexable> const &rtree, UserPredicates const &predicates)
   namespace KokkosExt = ArborX::Details::KokkosExt;
 
   using Predicates = ArborX::Details::AccessValues<UserPredicates>;
-  static_assert(
-      KokkosExt::is_accessible_from<typename Predicates::memory_space,
-                                    Kokkos::DefaultHostExecutionSpace>::value);
+  static_assert(KokkosExt::is_accessible_from_host_v<Predicates>);
+
   Predicates queries{predicates}; // NOLINT
 
   using Value = typename RTree<Indexable>::value_type;
@@ -227,7 +226,7 @@ performQueries(ParallelRTree<Indexable> const &rtree, InputView const &queries)
 {
   namespace KokkosExt = ArborX::Details::KokkosExt;
 
-  static_assert(KokkosExt::is_accessible_from_host<InputView>::value);
+  static_assert(KokkosExt::is_accessible_from_host_v<InputView>);
   using Value = typename ParallelRTree<Indexable>::value_type;
   auto const n_queries = queries.extent_int(0);
   OutputView2 offset("offset", n_queries + 1);

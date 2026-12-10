@@ -75,17 +75,14 @@ public:
 
     auto guard = Kokkos::Profiling::ScopedRegion("ArborX::MovingLeastSquares");
 
-    static_assert(
-        KokkosExt::is_accessible_from<MemorySpace, ExecutionSpace>::value,
-        "Memory space must be accessible from the execution space");
+    static_assert(KokkosExt::is_accessible_from_v<MemorySpace, ExecutionSpace>,
+                  "Memory space must be accessible from the execution space");
 
     // SourcePoints is an access trait of points
     ArborX::Details::check_valid_access_traits(source_points);
     using SourceAccess = ArborX::Details::AccessValues<SourcePoints>;
-    static_assert(
-        KokkosExt::is_accessible_from<typename SourceAccess::memory_space,
-                                      ExecutionSpace>::value,
-        "Source points must be accessible from the execution space");
+    static_assert(KokkosExt::is_accessible_from_v<SourceAccess, ExecutionSpace>,
+                  "Source points must be accessible from the execution space");
     using SourcePoint = typename SourceAccess::value_type;
     GeometryTraits::check_valid_geometry_traits(SourcePoint{});
     static_assert(GeometryTraits::is_point_v<SourcePoint>,
@@ -95,10 +92,8 @@ public:
     // TargetPoints is an access trait of points
     ArborX::Details::check_valid_access_traits(target_points);
     using TargetAccess = ArborX::Details::AccessValues<TargetPoints>;
-    static_assert(
-        KokkosExt::is_accessible_from<typename TargetAccess::memory_space,
-                                      ExecutionSpace>::value,
-        "Target points must be accessible from the execution space");
+    static_assert(KokkosExt::is_accessible_from_v<TargetAccess, ExecutionSpace>,
+                  "Target points must be accessible from the execution space");
     using TargetPoint = typename TargetAccess::value_type;
     GeometryTraits::check_valid_geometry_traits(TargetPoint{});
     static_assert(GeometryTraits::is_point_v<TargetPoint>,
@@ -139,25 +134,20 @@ public:
 
     namespace KokkosExt = ArborX::Details::KokkosExt;
 
-    static_assert(
-        KokkosExt::is_accessible_from<MemorySpace, ExecutionSpace>::value,
-        "Memory space must be accessible from the execution space");
+    static_assert(KokkosExt::is_accessible_from_v<MemorySpace, ExecutionSpace>,
+                  "Memory space must be accessible from the execution space");
 
     // SourceValues is a 1D view of all source values
     static_assert(Kokkos::is_view_v<SourceValues> && SourceValues::rank() == 1,
                   "Source values must be a 1D view of values");
-    static_assert(
-        KokkosExt::is_accessible_from<typename SourceValues::memory_space,
-                                      ExecutionSpace>::value,
-        "Source values must be accessible from the execution space");
+    static_assert(KokkosExt::is_accessible_from_v<SourceValues, ExecutionSpace>,
+                  "Source values must be accessible from the execution space");
 
     // ApproxValues is a 1D view for approximated values
     static_assert(Kokkos::is_view_v<ApproxValues> && ApproxValues::rank() == 1,
                   "Approx values must be a 1D view");
-    static_assert(
-        KokkosExt::is_accessible_from<typename ApproxValues::memory_space,
-                                      ExecutionSpace>::value,
-        "Approx values must be accessible from the execution space");
+    static_assert(KokkosExt::is_accessible_from_v<ApproxValues, ExecutionSpace>,
+                  "Approx values must be accessible from the execution space");
     static_assert(!std::is_const_v<typename ApproxValues::value_type>,
                   "Approx values must be writable");
 

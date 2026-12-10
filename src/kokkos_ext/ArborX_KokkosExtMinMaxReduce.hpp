@@ -27,8 +27,7 @@ minmax_reduce(ExecutionSpace const &space, ViewType const &v)
 {
   static_assert(Kokkos::is_execution_space<ExecutionSpace>::value);
   static_assert(Kokkos::is_view<ViewType>::value);
-  static_assert(is_accessible_from<typename ViewType::memory_space,
-                                   ExecutionSpace>::value,
+  static_assert(is_accessible_from_v<ViewType, ExecutionSpace>,
                 "View must be accessible from the execution space");
   static_assert(ViewType::rank() == 1,
                 "minmax_reduce requires a View of rank 1");
@@ -63,8 +62,7 @@ typename ViewType::non_const_value_type min_reduce(ExecutionSpace const &space,
 {
   static_assert(Kokkos::is_execution_space<ExecutionSpace>::value);
   static_assert(Kokkos::is_view<ViewType>::value);
-  static_assert(is_accessible_from<typename ViewType::memory_space,
-                                   ExecutionSpace>::value,
+  static_assert(is_accessible_from_v<ViewType, ExecutionSpace>,
                 "View must be accessible from the execution space");
   static_assert(ViewType::rank() == 1, "min_reduce requires a View of rank 1");
 
@@ -90,8 +88,7 @@ typename ViewType::non_const_value_type max_reduce(ExecutionSpace const &space,
 {
   static_assert(Kokkos::is_execution_space<ExecutionSpace>::value);
   static_assert(Kokkos::is_view<ViewType>::value);
-  static_assert(is_accessible_from<typename ViewType::memory_space,
-                                   ExecutionSpace>::value,
+  static_assert(is_accessible_from_v<ViewType, ExecutionSpace>,
                 "View must be accessible from the execution space");
   static_assert(ViewType::rank() == 1, "max_reduce requires a View of rank 1");
 

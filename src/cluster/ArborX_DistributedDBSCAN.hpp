@@ -41,9 +41,8 @@ void dbscan(MPI_Comm comm, ExecutionSpace const &space,
   using Points = Details::AccessValues<Primitives>;
   using MemorySpace = typename Points::memory_space;
 
-  static_assert(
-      KokkosExt::is_accessible_from<MemorySpace, ExecutionSpace>::value,
-      "Primitives must be accessible from the execution space");
+  static_assert(KokkosExt::is_accessible_from_v<MemorySpace, ExecutionSpace>,
+                "Primitives must be accessible from the execution space");
 
   Details::check_valid_access_traits(primitives);
 

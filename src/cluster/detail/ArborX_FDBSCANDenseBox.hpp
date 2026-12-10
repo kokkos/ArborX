@@ -230,8 +230,7 @@ int reorderDenseAndSparseCells(ExecutionSpace const &exec_space,
 {
   using MemorySpace = typename CellIndices::memory_space;
 
-  static_assert(
-      KokkosExt::is_accessible_from<MemorySpace, ExecutionSpace>::value);
+  static_assert(KokkosExt::is_accessible_from_v<MemorySpace, ExecutionSpace>);
 
   auto const num_nonempty_cells = cell_offsets.size() - 1;
 

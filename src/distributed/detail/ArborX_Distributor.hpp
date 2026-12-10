@@ -284,15 +284,10 @@ public:
     Kokkos::Profiling::ScopedRegion guard(
         "ArborX::Distributor::doPostsAndWaits");
 
+    static_assert(KokkosExt::is_accessible_from_v<ExportView, ExecutionSpace>);
+    static_assert(KokkosExt::is_accessible_from_v<ImportView, ExecutionSpace>);
     static_assert(
-        KokkosExt::is_accessible_from<typename ExportView::memory_space,
-                                      ExecutionSpace>::value);
-    static_assert(
-        KokkosExt::is_accessible_from<typename ImportView::memory_space,
-                                      ExecutionSpace>::value);
-    static_assert(
-        KokkosExt::is_accessible_from<typename decltype(_permute)::memory_space,
-                                      ExecutionSpace>::value);
+        KokkosExt::is_accessible_from_v<decltype(_permute), ExecutionSpace>);
     static_assert(ExportView::rank() == 1 &&
                   (std::is_same_v<typename ExportView::array_layout,
                                   Kokkos::LayoutLeft> ||

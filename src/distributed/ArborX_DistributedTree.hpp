@@ -87,13 +87,12 @@ public:
              Args &&...args) const
   {
     static_assert(
-        Details::KokkosExt::is_accessible_from<MemorySpace,
-                                               ExecutionSpace>::value);
+        Details::KokkosExt::is_accessible_from_v<MemorySpace, ExecutionSpace>);
 
     using Predicates = Details::AccessValues<UserPredicates>;
-    static_assert(Details::KokkosExt::is_accessible_from<
-                      typename Predicates::memory_space, ExecutionSpace>::value,
-                  "Predicates must be accessible from the execution space");
+    static_assert(
+        Details::KokkosExt::is_accessible_from_v<Predicates, ExecutionSpace>,
+        "Predicates must be accessible from the execution space");
 
     Predicates predicates{user_predicates}; // NOLINT
 

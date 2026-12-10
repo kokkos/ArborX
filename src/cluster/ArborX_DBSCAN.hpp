@@ -228,9 +228,8 @@ void dbscan(ExecutionSpace const &exec_space, Primitives const &primitives,
   using Points = Details::AccessValues<Primitives>;
   using MemorySpace = typename Points::memory_space;
 
-  static_assert(
-      KokkosExt::is_accessible_from<MemorySpace, ExecutionSpace>::value,
-      "Primitives must be accessible from the execution space");
+  static_assert(KokkosExt::is_accessible_from_v<MemorySpace, ExecutionSpace>,
+                "Primitives must be accessible from the execution space");
   static_assert(Kokkos::is_view_v<Labels>);
   static_assert(std::is_integral_v<typename Labels::value_type>);
 
