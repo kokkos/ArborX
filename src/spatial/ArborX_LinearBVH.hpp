@@ -59,6 +59,7 @@ class BoundingVolumeHierarchy
 public:
   using memory_space = MemorySpace;
   static_assert(Kokkos::is_memory_space<MemorySpace>::value);
+  using index_type = int;
   using size_type = typename MemorySpace::size_type;
   using bounding_volume_type = BoundingVolume;
   using value_type = Value;
@@ -125,7 +126,7 @@ public:
     {
       using Coordinate = decltype(std::declval<Predicate>().distance(
           std::declval<indexable_type>()));
-      using PairIndexDistance = Kokkos::pair<int, Coordinate>;
+      using PairIndexDistance = Kokkos::pair<index_type, Coordinate>;
 
       auto query_with_buffer = [&]<int N>() {
         Kokkos::Array<PairIndexDistance, N> storage;
