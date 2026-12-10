@@ -118,8 +118,8 @@ struct is_forward_iterable<Kokkos::View<T, P...>> : public boost::mpl::true_
       Kokkos::View<T, P...>::rank() == 1 &&
           !std::is_same_v<typename Kokkos::View<T, P...>::array_layout,
                           Kokkos::LayoutStride> &&
-          ArborX::Details::KokkosExt::is_accessible_from_host<
-              Kokkos::View<T, P...>>::value,
+          ArborX::Details::KokkosExt::is_accessible_from_host_v<
+              Kokkos::View<T, P...>>,
       "Restricted to contiguous rank-one host-accessible views");
 };
 

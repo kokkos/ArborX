@@ -87,10 +87,8 @@ void sortByKey(ExecutionSpace const &space, Keys &keys, Values &values)
   static_assert(Kokkos::is_view<Values>::value);
   static_assert(Keys::rank() == 1);
   static_assert(Values::rank() == 1);
-  static_assert(KokkosExt::is_accessible_from<typename Keys::memory_space,
-                                              ExecutionSpace>::value);
-  static_assert(KokkosExt::is_accessible_from<typename Values::memory_space,
-                                              ExecutionSpace>::value);
+  static_assert(KokkosExt::is_accessible_from_v<Keys, ExecutionSpace>);
+  static_assert(KokkosExt::is_accessible_from_v<Values, ExecutionSpace>);
   auto const n = keys.size();
   ARBORX_ASSERT(values.size() == n);
 
@@ -130,10 +128,8 @@ void sortByKey(
   static_assert(Kokkos::is_view<Values>::value);
   static_assert(Keys::rank() == 1);
   static_assert(Values::rank() == 1);
-  static_assert(KokkosExt::is_accessible_from<typename Keys::memory_space,
-                                              ExecutionSpace>::value);
-  static_assert(KokkosExt::is_accessible_from<typename Values::memory_space,
-                                              ExecutionSpace>::value);
+  static_assert(KokkosExt::is_accessible_from_v<Keys, ExecutionSpace>);
+  static_assert(KokkosExt::is_accessible_from_v<Values, ExecutionSpace>);
   auto const n = keys.size();
   ARBORX_ASSERT(values.size() == n);
 
@@ -162,10 +158,8 @@ void sortByKey(Kokkos::SYCL const &space, Keys &keys, Values &values)
   static_assert(Kokkos::is_view<Values>::value);
   static_assert(Keys::rank() == 1);
   static_assert(Values::rank() == 1);
-  static_assert(KokkosExt::is_accessible_from<typename Keys::memory_space,
-                                              ExecutionSpace>::value);
-  static_assert(KokkosExt::is_accessible_from<typename Values::memory_space,
-                                              ExecutionSpace>::value);
+  static_assert(KokkosExt::is_accessible_from_v<Keys, ExecutionSpace>);
+  static_assert(KokkosExt::is_accessible_from_v<Values, ExecutionSpace>);
   auto const n = keys.size();
   ARBORX_ASSERT(values.size() == n);
 

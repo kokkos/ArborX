@@ -216,16 +216,15 @@ BoundingVolumeHierarchy<MemorySpace, Value, IndexableGetter, BoundingVolume>::
                       _size > 1 ? _size - 1 : 0)
     , _indexable_getter(indexable_getter)
 {
-  static_assert(Details::KokkosExt::is_accessible_from<MemorySpace,
-                                                       ExecutionSpace>::value);
+  static_assert(
+      Details::KokkosExt::is_accessible_from_v<MemorySpace, ExecutionSpace>);
   Details::check_valid_access_traits(user_values);
 
   using Values = Details::AccessValues<UserValues>;
   Values values{user_values}; // NOLINT
 
   static_assert(
-      Details::KokkosExt::is_accessible_from<typename Values::memory_space,
-                                             ExecutionSpace>::value,
+      Details::KokkosExt::is_accessible_from_v<Values, ExecutionSpace>,
       "Values must be accessible from the execution space");
 
   constexpr int DIM = GeometryTraits::dimension_v<BoundingVolume>;
@@ -299,16 +298,15 @@ void BoundingVolumeHierarchy<
                            Callback const &callback,
                            Experimental::TraversalPolicy const &policy) const
 {
-  static_assert(Details::KokkosExt::is_accessible_from<MemorySpace,
-                                                       ExecutionSpace>::value);
+  static_assert(
+      Details::KokkosExt::is_accessible_from_v<MemorySpace, ExecutionSpace>);
   Details::check_valid_access_traits(user_predicates,
                                      Details::CheckReturnTypeTag{});
   Details::check_valid_callback<value_type>(callback, user_predicates);
 
   using Predicates = Details::AccessValues<UserPredicates>;
   static_assert(
-      Details::KokkosExt::is_accessible_from<typename Predicates::memory_space,
-                                             ExecutionSpace>::value,
+      Details::KokkosExt::is_accessible_from_v<Predicates, ExecutionSpace>,
       "Predicates must be accessible from the execution space");
   Predicates predicates{user_predicates}; // NOLINT
 

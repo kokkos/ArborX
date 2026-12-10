@@ -30,8 +30,7 @@ void iota(ExecutionSpace const &space, ViewType const &v,
 {
   static_assert(Kokkos::is_execution_space<ExecutionSpace>::value);
   static_assert(Kokkos::is_view<ViewType>::value);
-  static_assert(is_accessible_from<typename ViewType::memory_space,
-                                   ExecutionSpace>::value,
+  static_assert(is_accessible_from_v<ViewType, ExecutionSpace>,
                 "View must be accessible from the execution space");
   static_assert(unsigned(ViewType::rank()) == unsigned(1),
                 "iota requires a View of rank 1");
