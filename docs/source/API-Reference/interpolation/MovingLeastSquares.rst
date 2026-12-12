@@ -180,4 +180,3 @@ References
 .. [3] Buhmann, M. D., "`A new class of radial basis functions with compact
    support <https://doi.org/10.1090/S0025-5718-00-01251-5>`_".
    Mathematics of Computation 70(233), pp. 307-318. 2001
-
