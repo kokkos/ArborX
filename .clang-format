@@ -1,5 +1,4 @@
 BasedOnStyle:  LLVM
----
 AlwaysBreakTemplateDeclarations: true
 BreakBeforeBraces: Custom
 BraceWrapping:
