@@ -104,6 +104,59 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(dendrogram_union_find, DeviceType,
   }
 }
 
+template <typename ExecutionSpace, typename Parents>
+bool isBinaryDendrogram(ExecutionSpace const &space, Parents const &parents)
+{
+  using MemorySpace = typename Parents::memory_space;
+
+  int const n = parents.extent(0) / 2 + 1;
+
+  Kokkos::View<int *, MemorySpace> counts(
+      Kokkos::view_alloc(space, "Testing::count"), 2 * n - 1);
+
+  Kokkos::parallel_for(
+      "Testing::count_children", Kokkos::RangePolicy(space, 0, 2 * n - 1),
+      KOKKOS_LAMBDA(int i) {
+        auto parent = parents(i);
+        if (parent == -1)
+        {
+          // Dendrogram root has no parent
+          return;
+        }
+        Kokkos::atomic_inc(&counts(parent));
+      });
+
+  int wrong_counts;
+  Kokkos::parallel_reduce(
+      "Testing::check_counts", Kokkos::RangePolicy(space, 0, 2 * n - 1),
+      KOKKOS_LAMBDA(int i, int &update) {
+        bool const is_edge = (i < n - 1);
+        int const expected_num_children = (is_edge ? 2 : 0);
+        if (counts(i) != expected_num_children)
+          ++update;
+      },
+      wrong_counts);
+  return wrong_counts == 0;
+}
+
+template <typename Heights, typename Parents>
+void collapseEqualHeightMerges(Heights const &heights, Parents &parents)
+{
+  int const n = parents.extent(0);
+  for (int i = 0; i < n; ++i)
+  {
+    auto parent = parents(i);
+    while (parent != -1)
+    {
+      auto const grandparent = parents(parent);
+      if (grandparent == -1 || heights(grandparent) != heights(parent))
+        break;
+      parent = grandparent;
+    }
+    parents(i) = parent;
+  }
+}
+
 BOOST_AUTO_TEST_CASE_TEMPLATE(dendrogram_boruvka, DeviceType,
                               ARBORX_DEVICE_TYPES)
 {
@@ -114,19 +167,15 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(dendrogram_boruvka, DeviceType,
 
   ExecutionSpace space;
 
-  int const n = 3000;
-
-  // Choosing n > 5000 often results in MST producing edges of equal weight.
-  // This is a bit problematic because there are multiple correspondoning
-  // binary dendrograms which are all correct. This makes the comparison very
-  // hard, and something we want to avoid for now. The box is changed from
-  // [0,1]^3 to [0,100]^3 to decrease the chance of having equal weights.
-  auto points = ArborXTest::make_random_cloud<ArborX::Point<3>>(space, n, 100.f,
-                                                                100.f, 100.f);
+  constexpr int n = 7000;
+  auto points =
+      ArborXTest::make_random_cloud<ArborX::Point<3>>(space, n, 1.f, 1.f, 1.f);
 
   ArborX::Experimental::MinimumSpanningTree<MemorySpace, BoruvkaMode::HDBSCAN>
       mst(space, points);
   ArborX::Experimental::Dendrogram<MemorySpace> dendrogram(space, mst.edges);
+
+  BOOST_TEST(isBinaryDendrogram(space, mst.dendrogram_parents));
 
   // Because the dendrogram in the MST is permuted, we need to reorder it in the
   // increasing edge order to compare with union-find
@@ -182,10 +231,8 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(dendrogram_boruvka, DeviceType,
   auto heights_union_find = Kokkos::create_mirror_view_and_copy(
       Kokkos::HostSpace{}, dendrogram._parent_heights);
 
-  // This passes if edge weights are unique. If not, the constructed
-  // dendrograms may be slightly different, as the tree may not be truly
-  // binary, and converting it to binary is not unique. This could easily
-  // happen for larger n or when using minPts > 1.
+  collapseEqualHeightMerges(heights_boruvka, parents_boruvka);
+  collapseEqualHeightMerges(heights_union_find, parents_union_find);
   BOOST_TEST(parents_boruvka == parents_union_find, tt::per_element());
   BOOST_TEST(heights_boruvka == heights_union_find, tt::per_element());
 }
@@ -204,7 +251,6 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(dendrogram_boruvka_same_weights, DeviceType,
   // Construct a Cartesian grid of points.
   // All points (except border ones) will have the same core distance.
   int const N = 4;
-  int const n = N * N;
   std::vector<Point> points_v(N * N);
   for (int j = 0; j < N; ++j)
     for (int i = 0; i < N; ++i)
@@ -218,32 +264,7 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(dendrogram_boruvka_same_weights, DeviceType,
   ArborX::Experimental::Dendrogram<MemorySpace> dendrogram(space, mst.edges);
 
   // Check that the dendrogram is binary
-  Kokkos::View<int *, MemorySpace> counts(
-      Kokkos::view_alloc(space, "Testing::count"), 2 * n - 1);
-
-  Kokkos::parallel_for(
-      "Testing::count_children", Kokkos::RangePolicy(space, 0, 2 * n - 1),
-      KOKKOS_LAMBDA(int i) {
-        auto parent = mst.dendrogram_parents(i);
-        if (parent == -1)
-        {
-          // Dendrogram root has no parent
-          return;
-        }
-        Kokkos::atomic_inc(&counts(parent));
-      });
-
-  int wrong_counts;
-  Kokkos::parallel_reduce(
-      "Testing::check_counts", Kokkos::RangePolicy(space, 0, 2 * n - 1),
-      KOKKOS_LAMBDA(int i, int &update) {
-        bool const is_edge = (i < n - 1);
-        int const expected_num_children = (is_edge ? 2 : 0);
-        if (counts(i) != expected_num_children)
-          ++update;
-      },
-      wrong_counts);
-  BOOST_TEST(wrong_counts == 0);
+  BOOST_TEST(isBinaryDendrogram(space, mst.dendrogram_parents));
 }
 
 BOOST_AUTO_TEST_SUITE_END()
