@@ -20,6 +20,7 @@
 template <class MemorySpace>
 struct MockBVH
 {
+  using index_type = int;
   Kokkos::View<Kokkos::pair<int, int> *, MemorySpace> children_;
   KOKKOS_FUNCTION auto size() const { return children_.extent(0) + 1; }
 };
