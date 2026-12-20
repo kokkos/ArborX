@@ -18,30 +18,34 @@
 namespace ArborX
 {
 
-namespace Experimental
+namespace Details
 {
 template <Details::Concepts::AccessTraits Values, typename Index>
 struct AttachIndices
 {
   Values _values;
 };
+} // namespace Details
+
+namespace Experimental
+{
 
 // Make sure the default Index matches the default in PairValueIndex
 template <typename Index = typename PairValueIndex<int>::index_type,
           Details::Concepts::AccessTraits Values = void>
 auto attach_indices(Values const &values)
 {
-  return AttachIndices<Values, Index>{values};
+  return Details::AttachIndices<Values, Index>{values};
 }
 } // namespace Experimental
 
 } // namespace ArborX
 
 template <typename Values, typename Index>
-struct ArborX::AccessTraits<ArborX::Experimental::AttachIndices<Values, Index>>
+struct ArborX::AccessTraits<ArborX::Details::AttachIndices<Values, Index>>
 {
 private:
-  using Self = ArborX::Experimental::AttachIndices<Values, Index>;
+  using Self = ArborX::Details::AttachIndices<Values, Index>;
   using Access = AccessTraits<Values>;
 
 public:
