@@ -8,61 +8,16 @@
 
 use core::simd::StdFloat;
 use core::simd::prelude::*;
-use core::slice::{chunk_at_mut, copy_chunk_at};
-use dsp_core::sub32;
+use dsp_core::{
+    expand_bits2_u32x8, expand_bits2_u64x4, load_f32x8, load_u32x8, load_u64x4, morton32_scalar,
+    morton64_scalar, store_f32x8, store_u32x8, store_u64x4, sub32,
+};
 
 ghost { from native.List use get_or };
 
 // ============================================================================
 // 1. Exact 30-bit 3D Morton encoding (Regime A, scalar == u32x8 SIMD)
 // ============================================================================
-
-#[inline(always)]
-pub fn expand_bits2_u32(v: u32) -> u32
-    ensures { result ≡ specs.expand2_u32 v }
-{
-    let x0 = v & 0x0000_03ff_u32;
-    let x1 = (x0 ^ (x0 << 16)) & 0xff00_00ff_u32;
-    let x2 = (x1 ^ (x1 << 8)) & 0x0300_f00f_u32;
-    let x3 = (x2 ^ (x2 << 4)) & 0x030c_30c3_u32;
-    (x3 ^ (x3 << 2)) & 0x0924_9249_u32
-}
-
-#[inline(always)]
-pub fn morton32_scalar(x: u32, y: u32, z: u32) -> u32
-    ensures { result ≡ specs.morton32_spec x y z }
-{
-    (expand_bits2_u32(x) << 2) | (expand_bits2_u32(y) << 1) | expand_bits2_u32(z)
-}
-
-#[inline(always)]
-fn expand_bits2_u32x8(v: u32x8) -> u32x8
-    ensures { (l : ℕ) → l < 8 → get_or result l 0 ≡ specs.expand2_u32 (get_or v l 0) }
-{
-    let x0 = v & u32x8::splat(0x0000_03ff_u32);
-    let x1 = (x0 ^ (x0 << u32x8::splat(16))) & u32x8::splat(0xff00_00ff_u32);
-    let x2 = (x1 ^ (x1 << u32x8::splat(8))) & u32x8::splat(0x0300_f00f_u32);
-    let x3 = (x2 ^ (x2 << u32x8::splat(4))) & u32x8::splat(0x030c_30c3_u32);
-    (x3 ^ (x3 << u32x8::splat(2))) & u32x8::splat(0x0924_9249_u32)
-}
-
-#[inline(always)]
-fn load_u32x8(s: &[u32], off: usize) -> u32x8
-    requires { off + 8 ≤ length s.now }
-    ensures { (l : ℕ) → l < 8 → get_or result l 0 ≡ get_or s.now (off + l) 0 }
-{
-    u32x8::from_array(copy_chunk_at::<u32, 8>(s, off))
-}
-
-#[inline(always)]
-fn store_u32x8(s: &mut [u32], off: usize, v: u32x8)
-    requires { off + 8 ≤ length s.old }
-    ensures len { length s.new ≡ length s.old }
-    ensures inside { (l : ℕ) → l < 8 → get_or s.new (off + l) 0 ≡ get_or v l 0 }
-    ensures before { (k : ℕ) → k < off → get_or s.new k 0 ≡ get_or s.old k 0 }
-{
-    *chunk_at_mut::<u32, 8>(s, off) = v.to_array();
-}
 
 pub fn morton32_batch_base(x: &[u32], y: &[u32], z: &[u32], out: &mut [u32])
     requires { (length y.now ≡ length x.now) × (length z.now ≡ length x.now) × (length out.old ≡ length x.now) }
@@ -110,55 +65,6 @@ pub fn morton32_batch_opt(x: &[u32], y: &[u32], z: &[u32], out: &mut [u32])
 // ============================================================================
 // 2. Exact 63-bit 3D Morton encoding (Regime A, scalar == u64x4 SIMD)
 // ============================================================================
-
-#[inline(always)]
-pub fn expand_bits2_u64(v: u64) -> u64
-    ensures { result ≡ specs.expand2_u64 v }
-{
-    let x0 = v & 0x1f_ffff_u64;
-    let x1 = (x0 | (x0 << 32)) & 0x001f_0000_0000_ffff_u64;
-    let x2 = (x1 | (x1 << 16)) & 0x001f_0000_ff00_00ff_u64;
-    let x3 = (x2 | (x2 << 8)) & 0x100f_00f0_0f00_f00f_u64;
-    let x4 = (x3 | (x3 << 4)) & 0x10c3_0c30_c30c_30c3_u64;
-    (x4 | (x4 << 2)) & 0x1249_2492_4924_9249_u64
-}
-
-#[inline(always)]
-pub fn morton64_scalar(x: u64, y: u64, z: u64) -> u64
-    ensures { result ≡ specs.morton64_spec x y z }
-{
-    (expand_bits2_u64(x) << 2) | (expand_bits2_u64(y) << 1) | expand_bits2_u64(z)
-}
-
-#[inline(always)]
-fn expand_bits2_u64x4(v: u64x4) -> u64x4
-    ensures { (l : ℕ) → l < 4 → get_or result l 0 ≡ specs.expand2_u64 (get_or v l 0) }
-{
-    let x0 = v & u64x4::splat(0x1f_ffff_u64);
-    let x1 = (x0 | (x0 << u64x4::splat(32))) & u64x4::splat(0x001f_0000_0000_ffff_u64);
-    let x2 = (x1 | (x1 << u64x4::splat(16))) & u64x4::splat(0x001f_0000_ff00_00ff_u64);
-    let x3 = (x2 | (x2 << u64x4::splat(8))) & u64x4::splat(0x100f_00f0_0f00_f00f_u64);
-    let x4 = (x3 | (x3 << u64x4::splat(4))) & u64x4::splat(0x10c3_0c30_c30c_30c3_u64);
-    (x4 | (x4 << u64x4::splat(2))) & u64x4::splat(0x1249_2492_4924_9249_u64)
-}
-
-#[inline(always)]
-fn load_u64x4(s: &[u64], off: usize) -> u64x4
-    requires { off + 4 ≤ length s.now }
-    ensures { (l : ℕ) → l < 4 → get_or result l 0 ≡ get_or s.now (off + l) 0 }
-{
-    u64x4::from_array(copy_chunk_at::<u64, 4>(s, off))
-}
-
-#[inline(always)]
-fn store_u64x4(s: &mut [u64], off: usize, v: u64x4)
-    requires { off + 4 ≤ length s.old }
-    ensures len { length s.new ≡ length s.old }
-    ensures inside { (l : ℕ) → l < 4 → get_or s.new (off + l) 0 ≡ get_or v l 0 }
-    ensures before { (k : ℕ) → k < off → get_or s.new k 0 ≡ get_or s.old k 0 }
-{
-    *chunk_at_mut::<u64, 4>(s, off) = v.to_array();
-}
 
 pub fn morton64_batch_base(x: &[u64], y: &[u64], z: &[u64], out: &mut [u64])
     requires { (length y.now ≡ length x.now) × (length z.now ≡ length x.now) × (length out.old ≡ length x.now) }
@@ -233,24 +139,6 @@ pub fn point_box_dist_f32_scalar(
     let d2_1 = dy.mul_add(dy, d2_0);
     let d2_2 = dz.mul_add(dz, d2_1);
     d2_2.sqrt()
-}
-
-#[inline(always)]
-fn load_f32x8(s: &[f32], off: usize) -> f32x8
-    requires { off + 8 ≤ length s.now }
-    ensures { (l : ℕ) → l < 8 → specs.lane_f32 result l ≡ specs.lane_f32 s.now (off + l) }
-{
-    f32x8::from_array(copy_chunk_at::<f32, 8>(s, off))
-}
-
-#[inline(always)]
-fn store_f32x8(s: &mut [f32], off: usize, v: f32x8)
-    requires { off + 8 ≤ length s.old }
-    ensures len { length s.new ≡ length s.old }
-    ensures inside { (l : ℕ) → l < 8 → specs.lane_f32 s.new (off + l) ≡ specs.lane_f32 v l }
-    ensures before { (k : ℕ) → k < off → specs.lane_f32 s.new k ≡ specs.lane_f32 s.old k }
-{
-    *chunk_at_mut::<f32, 8>(s, off) = v.to_array();
 }
 
 #[inline(always)]

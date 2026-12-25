@@ -2,73 +2,36 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use bit_and, bit_or, bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use bit_or, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto, with_elements
-from Rattle.core.specs.Lemmas.Numbers.Simd use get_or-zip_with, length-bools
-from Rattle.core.specs.Numbers.Simd use bools
 from Rattle.dsp_core.specs.Lanes use clane_f32, lane_f32
 from Rattle.dsp_core.specs.Lemmas.Canon use canon, canon-idem, fma-canon-a, fma-canon-b, fma-canon-c, sqrt-canon, sub-canon-l
+from Rattle.dsp_core.specs.Lemmas.ErrorFloats use IsFinite, huge, real, tiny
+from Rattle.dsp_core.specs.Lemmas.ErrorLinear use
+    atom, follows as rfollows, linear, ◌&◌ as ◌&r◌, ◌≤±◌
+from Rattle.dsp_core.specs.Lemmas.Estimate use add as eadd, check, given, mul as emul
+from Rattle.dsp_core.specs.Lemmas.Near use Near, Near-self, ulp
 from Rattle.dsp_core.specs.Lemmas.SimdLanes use
-    get_or-map-lt, get_or_replicate, simd_fma, simd_lt, simd_select, simd_sub_cr, splat_lane_eq
+    elem_lane_f32, get_or-map-lt, simd_fma, simd_lt, simd_select, simd_sub_cr, splat_lane_eq,
+    u_bin_lane, u_splat_lane
 use Rattle.arborx_kernels.crate.needs
 from Rattle.arborx_kernels.specs use
     U32_MOD, U64_MOD, clamp_spec, expand2_u32, expand2_u64, morton32_spec, morton64_spec,
-    point_box_dist_spec, shl32, shl64, zero32
-from RattleIeee.Arithmetic use mul_add, sqrt, sub
+    point_box_dist_spec, point_box_dist_sq_q, shl32, shl64, zero32
+from RattleFloats.Solve.Rat use alike, atom as qatom, follows, lin, ring, square, ◌&◌
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use whole, ◌*◌ as ◌*r◌, ◌+◌ as ◌+r◌, ◌≤◌ as ◌≤r◌
+from reals.Rational.Rat use ℚ, 𝟘, ◌*◌ as ◌*ℚ◌, ◌+◌ as ◌+ℚ◌, ◌-◌ as ◌-ℚ◌, ◌≤◌ as ◌≤ℚ◌
+from RattleIeee.Arithmetic use add, mul, mul_add, sqrt, sub
 from RattleIeee.Compare use lt as flt
 from RattleIeee.Float use Float, binary32, canonical_nan, canonicalize
-from native.List use elements, get_elem?, get_or, length, length-set, length-zip_with, replicate, set
-from std.Option use some
+from native.List use elements, get_or, length, length-set, length-zip_with, set
 from std.Bool use cond
-from std.List use List, [], map, zip_with, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, sym, ◌∙◌, ◌≡◌
 
 pub ruleset default_tactic = (with_elements, auto, canon, elements)
-
-u_bin_lane :
-    (op : ℕ → ℕ → ℕ) (a b r : List ℕ) (l : ℕ)
-    → r ≡ zip_with op a b → l < length a → l < length b
-    → get_or r l 0 ≡ op (get_or a l 0) (get_or b l 0)
-u_bin_lane op a b r l eq ia ib =
-    ap (λ xs. get_or xs l 0) eq ∙ get_or-zip_with op a b l 0 0 0 ia ib
-
-u_splat_lane : (w c l : ℕ) (v : List ℕ) → v ≡ replicate w c → l < w → get_or v l 0 ≡ c
-u_splat_lane w c l v eq lt = ap (λ xs. get_or xs l 0) eq ∙ get_or_replicate w c 0 l lt
-
-pub expand_bits2_u32x8-returns {𝓁} : needs.expand_bits2_u32x8-returns-goal {𝓁}
-expand_bits2_u32x8-returns known l lt =
-    let s0 = u_splat_lane 8 0x000003ff l known.splat.result known.splat.ensures.value lt in
-    let h0 = u_bin_lane bit_and known.args.v known.splat.result known.bitand-x0.result l known.bitand-x0.ensures.value omega omega ∙ ap (bit_and (get_or known.args.v l 0)) s0 in
-    let s1 = u_splat_lane 8 16 l known.splat-2.result known.splat-2.ensures.value lt in
-    let hsh1 = u_bin_lane (λ a b. (a * (2 ^ (b % 32))) % U32_MOD) known.bitand-x0.result known.splat-2.result known.shl.result l known.shl.ensures.value omega omega in
-    let hsh1' : get_or known.shl.result l 0 ≡ shl32 (get_or known.bitand-x0.result l 0) 16 = hsh1 ∙ ap (λ k. (get_or known.bitand-x0.result l 0 * (2 ^ (k % 32))) % U32_MOD) s1 in
-    let hx1 = u_bin_lane bit_xor known.bitand-x0.result known.shl.result known.bitxor.result l known.bitxor.ensures.value omega omega ∙ ap (bit_xor (get_or known.bitand-x0.result l 0)) hsh1' in
-    let s2 = u_splat_lane 8 0xff0000ff l known.splat-3.result known.splat-3.ensures.value lt in
-    let h1 = u_bin_lane bit_and known.bitxor.result known.splat-3.result known.bitand-x1.result l known.bitand-x1.ensures.value omega omega ∙ ap (λ a. bit_and a (get_or known.splat-3.result l 0)) hx1 ∙ ap (λ m. bit_and (bit_xor (get_or known.bitand-x0.result l 0) (shl32 (get_or known.bitand-x0.result l 0) 16)) m) s2 in
-    let s3 = u_splat_lane 8 8 l known.splat-4.result known.splat-4.ensures.value lt in
-    let hsh2 = u_bin_lane (λ a b. (a * (2 ^ (b % 32))) % U32_MOD) known.bitand-x1.result known.splat-4.result known.shl-2.result l known.shl-2.ensures.value omega omega in
-    let hsh2' : get_or known.shl-2.result l 0 ≡ shl32 (get_or known.bitand-x1.result l 0) 8 = hsh2 ∙ ap (λ k. (get_or known.bitand-x1.result l 0 * (2 ^ (k % 32))) % U32_MOD) s3 in
-    let hx2 = u_bin_lane bit_xor known.bitand-x1.result known.shl-2.result known.bitxor-2.result l known.bitxor-2.ensures.value omega omega ∙ ap (bit_xor (get_or known.bitand-x1.result l 0)) hsh2' in
-    let s4 = u_splat_lane 8 0x0300f00f l known.splat-5.result known.splat-5.ensures.value lt in
-    let h2 = u_bin_lane bit_and known.bitxor-2.result known.splat-5.result known.bitand-x2.result l known.bitand-x2.ensures.value omega omega ∙ ap (λ a. bit_and a (get_or known.splat-5.result l 0)) hx2 ∙ ap (λ m. bit_and (bit_xor (get_or known.bitand-x1.result l 0) (shl32 (get_or known.bitand-x1.result l 0) 8)) m) s4 in
-    let s5 = u_splat_lane 8 4 l known.splat-6.result known.splat-6.ensures.value lt in
-    let hsh3 = u_bin_lane (λ a b. (a * (2 ^ (b % 32))) % U32_MOD) known.bitand-x2.result known.splat-6.result known.shl-3.result l known.shl-3.ensures.value omega omega in
-    let hsh3' : get_or known.shl-3.result l 0 ≡ shl32 (get_or known.bitand-x2.result l 0) 4 = hsh3 ∙ ap (λ k. (get_or known.bitand-x2.result l 0 * (2 ^ (k % 32))) % U32_MOD) s5 in
-    let hx3 = u_bin_lane bit_xor known.bitand-x2.result known.shl-3.result known.bitxor-3.result l known.bitxor-3.ensures.value omega omega ∙ ap (bit_xor (get_or known.bitand-x2.result l 0)) hsh3' in
-    let s6 = u_splat_lane 8 0x030c30c3 l known.splat-7.result known.splat-7.ensures.value lt in
-    let h3 = u_bin_lane bit_and known.bitxor-3.result known.splat-7.result known.bitand-x3.result l known.bitand-x3.ensures.value omega omega ∙ ap (λ a. bit_and a (get_or known.splat-7.result l 0)) hx3 ∙ ap (λ m. bit_and (bit_xor (get_or known.bitand-x2.result l 0) (shl32 (get_or known.bitand-x2.result l 0) 4)) m) s6 in
-    let s7 = u_splat_lane 8 2 l known.splat-8.result known.splat-8.ensures.value lt in
-    let hsh4 = u_bin_lane (λ a b. (a * (2 ^ (b % 32))) % U32_MOD) known.bitand-x3.result known.splat-8.result known.shl-4.result l known.shl-4.ensures.value omega omega in
-    let hsh4' : get_or known.shl-4.result l 0 ≡ shl32 (get_or known.bitand-x3.result l 0) 2 = hsh4 ∙ ap (λ k. (get_or known.bitand-x3.result l 0 * (2 ^ (k % 32))) % U32_MOD) s7 in
-    let hx4 = u_bin_lane bit_xor known.bitand-x3.result known.shl-4.result known.bitxor-4.result l known.bitxor-4.ensures.value omega omega ∙ ap (bit_xor (get_or known.bitand-x3.result l 0)) hsh4' in
-    let s8 = u_splat_lane 8 0x09249249 l known.splat-9.result known.splat-9.ensures.value lt in
-    let h4 = u_bin_lane bit_and known.bitxor-4.result known.splat-9.result known.bitand.result l known.bitand.ensures.value omega omega ∙ ap (λ a. bit_and a (get_or known.splat-9.result l 0)) hx4 ∙ ap (λ m. bit_and (bit_xor (get_or known.bitand-x3.result l 0) (shl32 (get_or known.bitand-x3.result l 0) 2)) m) s8 in
-    let f1 : ℕ → ℕ = λ a. bit_and (bit_xor a (shl32 a 16)) 0xff0000ff in
-    let f2 : ℕ → ℕ = λ a. bit_and (bit_xor a (shl32 a 8)) 0x0300f00f in
-    let f3 : ℕ → ℕ = λ a. bit_and (bit_xor a (shl32 a 4)) 0x030c30c3 in
-    let f4 : ℕ → ℕ = λ a. bit_and (bit_xor a (shl32 a 2)) 0x09249249 in
-    h4 ∙ ap f4 (h3 ∙ ap f3 (h2 ∙ ap f2 (h1 ∙ ap f1 h0)))
 
 pub morton32_batch_opt-m32_opt_main-preserved {𝓁} : needs.morton32_batch_opt-m32_opt_main-preserved-goal {𝓁}
 morton32_batch_opt-m32_opt_main-preserved known =
@@ -98,47 +61,6 @@ morton32_batch_opt-m32_opt_main-preserved known =
                   hshy ∙ ap (λ b. (get_or known.expand_bits2_u32x8-2.result l 0 * (2 ^ (b % 32))) % U32_MOD) s1 ∙ ap (λ a. shl32 a 1) hy in
               hst ∙ hor2 ∙ ap (λ a. bit_or a (get_or known.expand_bits2_u32x8-3.result l 0)) (hor1 ∙ ap (λ a. bit_or a (get_or known.shl-2.result l 0)) hshx' ∙ ap (bit_or (shl32 (expand2_u32 (get_or known.args.x.now k 0)) 2)) hshy') ∙ ap (bit_or (bit_or (shl32 (expand2_u32 (get_or known.args.x.now k 0)) 2) (shl32 (expand2_u32 (get_or known.args.y.now k 0)) 1))) hz
         ])
-
-pub expand_bits2_u64x4-returns {𝓁} : needs.expand_bits2_u64x4-returns-goal {𝓁}
-expand_bits2_u64x4-returns known l lt =
-    let s0 = u_splat_lane 4 0x1fffff l known.splat.result known.splat.ensures.value lt in
-    let h0 = u_bin_lane bit_and known.args.v known.splat.result known.bitand-x0.result l known.bitand-x0.ensures.value omega omega ∙ ap (bit_and (get_or known.args.v l 0)) s0 in
-    let s1 = u_splat_lane 4 32 l known.splat-2.result known.splat-2.ensures.value lt in
-    let hsh1 = u_bin_lane (λ a b. (a * (2 ^ (b % 64))) % U64_MOD) known.bitand-x0.result known.splat-2.result known.shl.result l known.shl.ensures.value omega omega in
-    let hsh1' : get_or known.shl.result l 0 ≡ shl64 (get_or known.bitand-x0.result l 0) 32 = hsh1 ∙ ap (λ k. (get_or known.bitand-x0.result l 0 * (2 ^ (k % 64))) % U64_MOD) s1 in
-    let hx1 = u_bin_lane bit_or known.bitand-x0.result known.shl.result known.bitor.result l known.bitor.ensures.value omega omega ∙ ap (bit_or (get_or known.bitand-x0.result l 0)) hsh1' in
-    let s2 = u_splat_lane 4 0x001f00000000ffff l known.splat-3.result known.splat-3.ensures.value lt in
-    let h1 = u_bin_lane bit_and known.bitor.result known.splat-3.result known.bitand-x1.result l known.bitand-x1.ensures.value omega omega ∙ ap (λ a. bit_and a (get_or known.splat-3.result l 0)) hx1 ∙ ap (λ m. bit_and (bit_or (get_or known.bitand-x0.result l 0) (shl64 (get_or known.bitand-x0.result l 0) 32)) m) s2 in
-    let s3 = u_splat_lane 4 16 l known.splat-4.result known.splat-4.ensures.value lt in
-    let hsh2 = u_bin_lane (λ a b. (a * (2 ^ (b % 64))) % U64_MOD) known.bitand-x1.result known.splat-4.result known.shl-2.result l known.shl-2.ensures.value omega omega in
-    let hsh2' : get_or known.shl-2.result l 0 ≡ shl64 (get_or known.bitand-x1.result l 0) 16 = hsh2 ∙ ap (λ k. (get_or known.bitand-x1.result l 0 * (2 ^ (k % 64))) % U64_MOD) s3 in
-    let hx2 = u_bin_lane bit_or known.bitand-x1.result known.shl-2.result known.bitor-2.result l known.bitor-2.ensures.value omega omega ∙ ap (bit_or (get_or known.bitand-x1.result l 0)) hsh2' in
-    let s4 = u_splat_lane 4 0x001f0000ff0000ff l known.splat-5.result known.splat-5.ensures.value lt in
-    let h2 = u_bin_lane bit_and known.bitor-2.result known.splat-5.result known.bitand-x2.result l known.bitand-x2.ensures.value omega omega ∙ ap (λ a. bit_and a (get_or known.splat-5.result l 0)) hx2 ∙ ap (λ m. bit_and (bit_or (get_or known.bitand-x1.result l 0) (shl64 (get_or known.bitand-x1.result l 0) 16)) m) s4 in
-    let s5 = u_splat_lane 4 8 l known.splat-6.result known.splat-6.ensures.value lt in
-    let hsh3 = u_bin_lane (λ a b. (a * (2 ^ (b % 64))) % U64_MOD) known.bitand-x2.result known.splat-6.result known.shl-3.result l known.shl-3.ensures.value omega omega in
-    let hsh3' : get_or known.shl-3.result l 0 ≡ shl64 (get_or known.bitand-x2.result l 0) 8 = hsh3 ∙ ap (λ k. (get_or known.bitand-x2.result l 0 * (2 ^ (k % 64))) % U64_MOD) s5 in
-    let hx3 = u_bin_lane bit_or known.bitand-x2.result known.shl-3.result known.bitor-3.result l known.bitor-3.ensures.value omega omega ∙ ap (bit_or (get_or known.bitand-x2.result l 0)) hsh3' in
-    let s6 = u_splat_lane 4 0x100f00f00f00f00f l known.splat-7.result known.splat-7.ensures.value lt in
-    let h3 = u_bin_lane bit_and known.bitor-3.result known.splat-7.result known.bitand-x3.result l known.bitand-x3.ensures.value omega omega ∙ ap (λ a. bit_and a (get_or known.splat-7.result l 0)) hx3 ∙ ap (λ m. bit_and (bit_or (get_or known.bitand-x2.result l 0) (shl64 (get_or known.bitand-x2.result l 0) 8)) m) s6 in
-    let s7 = u_splat_lane 4 4 l known.splat-8.result known.splat-8.ensures.value lt in
-    let hsh4 = u_bin_lane (λ a b. (a * (2 ^ (b % 64))) % U64_MOD) known.bitand-x3.result known.splat-8.result known.shl-4.result l known.shl-4.ensures.value omega omega in
-    let hsh4' : get_or known.shl-4.result l 0 ≡ shl64 (get_or known.bitand-x3.result l 0) 4 = hsh4 ∙ ap (λ k. (get_or known.bitand-x3.result l 0 * (2 ^ (k % 64))) % U64_MOD) s7 in
-    let hx4 = u_bin_lane bit_or known.bitand-x3.result known.shl-4.result known.bitor-4.result l known.bitor-4.ensures.value omega omega ∙ ap (bit_or (get_or known.bitand-x3.result l 0)) hsh4' in
-    let s8 = u_splat_lane 4 0x10c30c30c30c30c3 l known.splat-9.result known.splat-9.ensures.value lt in
-    let h4 = u_bin_lane bit_and known.bitor-4.result known.splat-9.result known.bitand-x4.result l known.bitand-x4.ensures.value omega omega ∙ ap (λ a. bit_and a (get_or known.splat-9.result l 0)) hx4 ∙ ap (λ m. bit_and (bit_or (get_or known.bitand-x3.result l 0) (shl64 (get_or known.bitand-x3.result l 0) 4)) m) s8 in
-    let s9 = u_splat_lane 4 2 l known.splat-10.result known.splat-10.ensures.value lt in
-    let hsh5 = u_bin_lane (λ a b. (a * (2 ^ (b % 64))) % U64_MOD) known.bitand-x4.result known.splat-10.result known.shl-5.result l known.shl-5.ensures.value omega omega in
-    let hsh5' : get_or known.shl-5.result l 0 ≡ shl64 (get_or known.bitand-x4.result l 0) 2 = hsh5 ∙ ap (λ k. (get_or known.bitand-x4.result l 0 * (2 ^ (k % 64))) % U64_MOD) s9 in
-    let hx5 = u_bin_lane bit_or known.bitand-x4.result known.shl-5.result known.bitor-5.result l known.bitor-5.ensures.value omega omega ∙ ap (bit_or (get_or known.bitand-x4.result l 0)) hsh5' in
-    let s10 = u_splat_lane 4 0x1249249249249249 l known.splat-11.result known.splat-11.ensures.value lt in
-    let h5 = u_bin_lane bit_and known.bitor-5.result known.splat-11.result known.bitand.result l known.bitand.ensures.value omega omega ∙ ap (λ a. bit_and a (get_or known.splat-11.result l 0)) hx5 ∙ ap (λ m. bit_and (bit_or (get_or known.bitand-x4.result l 0) (shl64 (get_or known.bitand-x4.result l 0) 2)) m) s10 in
-    let f1 : ℕ → ℕ = λ a. bit_and (bit_or a (shl64 a 32)) 0x001f00000000ffff in
-    let f2 : ℕ → ℕ = λ a. bit_and (bit_or a (shl64 a 16)) 0x001f0000ff0000ff in
-    let f3 : ℕ → ℕ = λ a. bit_and (bit_or a (shl64 a 8)) 0x100f00f00f00f00f in
-    let f4 : ℕ → ℕ = λ a. bit_and (bit_or a (shl64 a 4)) 0x10c30c30c30c30c3 in
-    let f5 : ℕ → ℕ = λ a. bit_and (bit_or a (shl64 a 2)) 0x1249249249249249 in
-    h5 ∙ ap f5 (h4 ∙ ap f4 (h3 ∙ ap f3 (h2 ∙ ap f2 (h1 ∙ ap f1 h0))))
 
 pub morton64_batch_opt-m64_opt_main-preserved {𝓁} : needs.morton64_batch_opt-m64_opt_main-preserved-goal {𝓁}
 morton64_batch_opt-m64_opt_main-preserved known =
@@ -264,16 +186,6 @@ point_box_dist_f32x8-returns known l lt =
         ∙ ap canonicalize (get_or-map-lt (sqrt binary32) known.mul_add-d2_2.result l canonical_nan canonical_nan omega) in
     hsq ∙ ap canonicalize (sym (sqrt-canon binary32 (lane_f32 known.mul_add-d2_2.result l))) ∙ ap (λ v. canonicalize (sqrt binary32 v)) hd2 ∙ ap canonicalize (sqrt-canon binary32 d2)
 
-elem_lane_f32_rec : (xs : List Float) (i : ℕ) (v : Float) → get_elem? xs i ≡ some v → v ≡ lane_f32 xs i
-elem_lane_f32_rec [] _ _ ge = grind ge
-elem_lane_f32_rec (x ∷ _) zero v ge = sym (grind (ge))
-elem_lane_f32_rec (_ ∷ xs) (suc i) v ge = elem_lane_f32_rec xs i v ge
-
-elem_lane_f32 :
-    (xs : List Float) (i k : ℕ) (v : Float)
-    → k ≡ i → get_elem? xs i ≡ some v → v ≡ lane_f32 xs k
-elem_lane_f32 xs i k v eq ge = elem_lane_f32_rec xs i v ge ∙ ap (lane_f32 xs) (sym eq)
-
 pub point_box_dist_f32_batch_base-pbd_base-preserved {𝓁} : needs.point_box_dist_f32_batch_base-pbd_base-preserved-goal {𝓁}
 point_box_dist_f32_batch_base-pbd_base-preserved known =
     let i = known.pbd_base.i in
@@ -347,3 +259,58 @@ point_box_dist_f32_batch_opt-pbd_opt_tail-preserved known =
               let lxz = elem_lane_f32 known.args.bmax_z.now i k known.element-bmax_z.value eq_i known.element-bmax_z.is in
               grind_qf only (ap canonicalize ho, hs, ex, ey, ez, lnx, lny, lnz, lxx, lxy, lxz)
         ])
+
+-- ============================================================================
+-- 3. Exact ℚ geometric invariants for 3D point-to-AABB squared distance
+-- ============================================================================
+
+pub point_box_dist_sq_nonneg_q :
+    (px py pz cx cy cz : ℚ) → 𝟘 ≤ℚ point_box_dist_sq_q px py pz cx cy cz
+point_box_dist_sq_nonneg_q px py pz cx cy cz =
+    let hx = square (cx -ℚ px) in
+    let hy = square (cy -ℚ py) in
+    let hz = square (cz -ℚ pz) in
+    lin (hx & hy & hz) (reify qatom) unfold follows in tt
+
+pub point_box_dist_sq_inside_zero_q :
+    (px py pz : ℚ) → point_box_dist_sq_q px py pz px py pz ≡ 𝟘
+point_box_dist_sq_inside_zero_q px py pz = ring (reify qatom) unfold alike in tt
+
+pub point_box_dist_sq_ge_axis_q :
+    (px py pz cx cy cz : ℚ)
+    → ((cx -ℚ px) *ℚ (cx -ℚ px) ≤ℚ point_box_dist_sq_q px py pz cx cy cz)
+      × ((cy -ℚ py) *ℚ (cy -ℚ py) ≤ℚ point_box_dist_sq_q px py pz cx cy cz)
+      × ((cz -ℚ pz) *ℚ (cz -ℚ pz) ≤ℚ point_box_dist_sq_q px py pz cx cy cz)
+point_box_dist_sq_ge_axis_q px py pz cx cy cz =
+    let hx = square (cx -ℚ px) in
+    let hy = square (cy -ℚ py) in
+    let hz = square (cz -ℚ pz) in
+    ( lin (hy & hz) (reify qatom) unfold follows in tt
+    , lin (hx & hz) (reify qatom) unfold follows in tt
+    , lin (hx & hy) (reify qatom) unfold follows in tt
+    )
+
+-- ============================================================================
+-- 4. Regime C ℝ forward error bound (`Near`/`Estimate`, 0 axioms)
+-- ============================================================================
+
+-- IEEE-754 binary32 squared point-box distance sum:
+--   `((dx * dx) + (dy * dy)) + (dz * dz)`
+-- 3 multiplications (size `s²`, error `u`) + 2 additions (sizes `2s²`, `3s²`, errors `4u`, `8u`)
+-- give total forward error `≤ 8 * ulp binary32 * (s * s)`.
+pub point_box_dist_sq_near :
+    (dx dy dz : Float) (s : ℝ)
+    → IsFinite dx → IsFinite dy → IsFinite dz
+    → (real dx ≤± s) × (real dy ≤± s) × (real dz ≤± s)
+    → (tiny ≤r s *r s) × (whole 3 *r (s *r s) ≤r huge)
+    → Near (whole 3 *r (s *r s)) (whole 8 *r ulp binary32 *r (s *r s))
+        (add binary32 (add binary32 (mul binary32 dx dx) (mul binary32 dy dy)) (mul binary32 dz dz))
+        ((real dx *r real dx +r real dy *r real dy) +r real dz *r real dz)
+point_box_dist_sq_near dx dy dz s fdx fdy fdz bounds range =
+    let edx = given (Near-self s dx fdx bounds.0) in
+    let edy = given (Near-self s dy fdy bounds.1) in
+    let edz = given (Near-self s dz fdz bounds.2) in
+    let est = eadd binary32
+        (eadd binary32 (emul binary32 edx edx) (emul binary32 edy edy))
+        (emul binary32 edz edz) in
+    unfold rfollows in check est (linear (bounds &r range) (reify atom))
