@@ -87,7 +87,7 @@ struct MinimumSpanningTree
     else
     {
       Kokkos::Profiling::pushRegion("ArborX::MST::boruvka");
-      doBoruvka(space, bvh, Details::Euclidean{});
+      doBoruvka(space, bvh, Details::Euclidean<float>{});
       Kokkos::Profiling::popRegion();
     }
 
