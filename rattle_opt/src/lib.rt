@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#![targets("x86_64-linux")]
+#![total]
+
+#[unsafe(no_mangle)]
+pub extern "C" fn arborx_rattle_morton32_base(x: &[u32], y: &[u32], z: &[u32], out: &mut [u32])
+    requires { (length y.now ≡ length x.now) × (length z.now ≡ length x.now) × (length out.old ≡ length x.now) }
+    ensures { length out.new ≡ length x.now }
+{
+    arborx_kernels::morton32_batch_base(x, y, z, out);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn arborx_rattle_morton32_opt(x: &[u32], y: &[u32], z: &[u32], out: &mut [u32])
+    requires { (length y.now ≡ length x.now) × (length z.now ≡ length x.now) × (length out.old ≡ length x.now) }
+    ensures { length out.new ≡ length x.now }
+{
+    arborx_kernels::morton32_batch_opt(x, y, z, out);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn arborx_rattle_morton64_base(x: &[u64], y: &[u64], z: &[u64], out: &mut [u64])
+    requires { (length y.now ≡ length x.now) × (length z.now ≡ length x.now) × (length out.old ≡ length x.now) }
+    ensures { length out.new ≡ length x.now }
+{
+    arborx_kernels::morton64_batch_base(x, y, z, out);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn arborx_rattle_morton64_opt(x: &[u64], y: &[u64], z: &[u64], out: &mut [u64])
+    requires { (length y.now ≡ length x.now) × (length z.now ≡ length x.now) × (length out.old ≡ length x.now) }
+    ensures { length out.new ≡ length x.now }
+{
+    arborx_kernels::morton64_batch_opt(x, y, z, out);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn arborx_rattle_point_box_dist_f32_base(
+    px: &[f32], py: &[f32], pz: &[f32],
+    bmin_x: &[f32], bmin_y: &[f32], bmin_z: &[f32],
+    bmax_x: &[f32], bmax_y: &[f32], bmax_z: &[f32],
+    out: &mut [f32],
+)
+    requires {
+        (length py.now ≡ length px.now)
+        × (length pz.now ≡ length px.now)
+        × (length bmin_x.now ≡ length px.now)
+        × (length bmin_y.now ≡ length px.now)
+        × (length bmin_z.now ≡ length px.now)
+        × (length bmax_x.now ≡ length px.now)
+        × (length bmax_y.now ≡ length px.now)
+        × (length bmax_z.now ≡ length px.now)
+        × (length out.old ≡ length px.now)
+    }
+    ensures { length out.new ≡ length px.now }
+{
+    arborx_kernels::point_box_dist_f32_batch_base(
+        px, py, pz, bmin_x, bmin_y, bmin_z, bmax_x, bmax_y, bmax_z, out,
+    );
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn arborx_rattle_point_box_dist_f32_opt(
+    px: &[f32], py: &[f32], pz: &[f32],
+    bmin_x: &[f32], bmin_y: &[f32], bmin_z: &[f32],
+    bmax_x: &[f32], bmax_y: &[f32], bmax_z: &[f32],
+    out: &mut [f32],
+)
+    requires {
+        (length py.now ≡ length px.now)
+        × (length pz.now ≡ length px.now)
+        × (length bmin_x.now ≡ length px.now)
+        × (length bmin_y.now ≡ length px.now)
+        × (length bmin_z.now ≡ length px.now)
+        × (length bmax_x.now ≡ length px.now)
+        × (length bmax_y.now ≡ length px.now)
+        × (length bmax_z.now ≡ length px.now)
+        × (length out.old ≡ length px.now)
+    }
+    ensures { length out.new ≡ length px.now }
+{
+    arborx_kernels::point_box_dist_f32_batch_opt(
+        px, py, pz, bmin_x, bmin_y, bmin_z, bmax_x, bmax_y, bmax_z, out,
+    );
+}

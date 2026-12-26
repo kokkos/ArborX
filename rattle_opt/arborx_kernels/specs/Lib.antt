@@ -1,0 +1,38 @@
+-- SPDX-License-Identifier: BSD-3-Clause
+-- Specifications for `arborx_kernels` (Regime A exact Morton32/64 + Regime B FMA point-box distance).
+
+pub from Rattle.dsp_core.specs.Lanes use U32_MOD, U64_MOD, clane_f32, lane_f32, zero32
+pub from Rattle.dsp_core.specs.Morton use
+    expand2_u32, expand2_u64, morton32_spec, morton64_spec, shl32, shl64
+from RattleIeee.Arithmetic use mul_add, sqrt, sub
+from RattleIeee.Compare use lt
+pub from RattleIeee.Float use Float, binary32, canonicalize
+from reals.Rational.Rat use ℚ, 𝟘, ◌*◌ as ◌*ℚ◌, ◌+◌ as ◌+ℚ◌, ◌-◌ as ◌-ℚ◌, ◌≤◌ as ◌≤ℚ◌
+from std.Bool use cond
+
+abbrev pub clamp_spec : Float → Float → Float → Float
+clamp_spec v lo hi =
+    let a = cond (lt v lo) lo v in
+    cond (lt hi a) hi a
+
+abbrev pub point_box_dist_spec :
+    Float → Float → Float → Float → Float → Float → Float → Float → Float → Float
+point_box_dist_spec px py pz bmin_x bmin_y bmin_z bmax_x bmax_y bmax_z =
+    let cx = clamp_spec px bmin_x bmax_x in
+    let cy = clamp_spec py bmin_y bmax_y in
+    let cz = clamp_spec pz bmin_z bmax_z in
+    let dx = sub binary32 cx px in
+    let dy = sub binary32 cy py in
+    let dz = sub binary32 cz pz in
+    let d2_0 = mul_add binary32 dx dx zero32 in
+    let d2_1 = mul_add binary32 dy dy d2_0 in
+    let d2_2 = mul_add binary32 dz dz d2_1 in
+    canonicalize (sqrt binary32 d2_2)
+
+-- Exact rational squared point-to-AABB distance (given clamped point (cx, cy, cz))
+abbrev pub point_box_dist_sq_q : ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ
+point_box_dist_sq_q px py pz cx cy cz =
+    let dx = cx -ℚ px in
+    let dy = cy -ℚ py in
+    let dz = cz -ℚ pz in
+    (dx *ℚ dx +ℚ dy *ℚ dy) +ℚ dz *ℚ dz

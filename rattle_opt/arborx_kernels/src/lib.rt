@@ -1,0 +1,279 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#![targets("x86_64-linux")]
+#![total]
+
+//! Formally proved (`#![total]`, `proved = True`, 0 axioms, 0 `unsafe`) ArborX kernels:
+//! - Regime A: exact 30-bit (`u32`) and 63-bit (`u64`) 3D Morton Z-order encoding (`base` & `opt` SIMD)
+//! - Regime B: bit-exact FMA 3D point-to-AABB distance (`base` & `opt` `f32x8` SIMD)
+
+use core::simd::StdFloat;
+use core::simd::prelude::*;
+use dsp_core::{
+    expand_bits2_u32x8, expand_bits2_u64x4, load_f32x8, load_u32x8, load_u64x4, morton32_scalar,
+    morton64_scalar, store_f32x8, store_u32x8, store_u64x4, sub32,
+};
+
+ghost { from native.List use get_or };
+
+// ============================================================================
+// 1. Exact 30-bit 3D Morton encoding (Regime A, scalar == u32x8 SIMD)
+// ============================================================================
+
+pub fn morton32_batch_base(x: &[u32], y: &[u32], z: &[u32], out: &mut [u32])
+    requires { (length y.now ≡ length x.now) × (length z.now ≡ length x.now) × (length out.old ≡ length x.now) }
+    ensures len { length out.new ≡ length x.now }
+    ensures elems {
+        (k : ℕ) → k < length x.now →
+            get_or out.new k 0 ≡ specs.morton32_spec (get_or x.now k 0) (get_or y.now k 0) (get_or z.now k 0)
+    }
+{
+    let n = x.len();
+    let mut i: usize = 0;
+    'm32_base: while i < n {
+        out[i] = morton32_scalar(x[i], y[i], z[i]);
+        i += 1;
+    }
+}
+
+#[inline(never)]
+pub fn morton32_batch_opt(x: &[u32], y: &[u32], z: &[u32], out: &mut [u32])
+    requires { (length y.now ≡ length x.now) × (length z.now ≡ length x.now) × (length out.old ≡ length x.now) }
+    ensures len { length out.new ≡ length x.now }
+    ensures elems {
+        (k : ℕ) → k < length x.now →
+            get_or out.new k 0 ≡ specs.morton32_spec (get_or x.now k 0) (get_or y.now k 0) (get_or z.now k 0)
+    }
+{
+    let n = x.len();
+    let mut i: usize = 0;
+    'm32_opt_main: while i + 8 <= n {
+        let vx = load_u32x8(x, i);
+        let vy = load_u32x8(y, i);
+        let vz = load_u32x8(z, i);
+        let res = (expand_bits2_u32x8(vx) << u32x8::splat(2))
+            | (expand_bits2_u32x8(vy) << u32x8::splat(1))
+            | expand_bits2_u32x8(vz);
+        store_u32x8(out, i, res);
+        i += 8;
+    }
+    'm32_opt_tail: while i < n {
+        out[i] = morton32_scalar(x[i], y[i], z[i]);
+        i += 1;
+    }
+}
+
+// ============================================================================
+// 2. Exact 63-bit 3D Morton encoding (Regime A, scalar == u64x4 SIMD)
+// ============================================================================
+
+pub fn morton64_batch_base(x: &[u64], y: &[u64], z: &[u64], out: &mut [u64])
+    requires { (length y.now ≡ length x.now) × (length z.now ≡ length x.now) × (length out.old ≡ length x.now) }
+    ensures len { length out.new ≡ length x.now }
+    ensures elems {
+        (k : ℕ) → k < length x.now →
+            get_or out.new k 0 ≡ specs.morton64_spec (get_or x.now k 0) (get_or y.now k 0) (get_or z.now k 0)
+    }
+{
+    let n = x.len();
+    let mut i: usize = 0;
+    'm64_base: while i < n {
+        out[i] = morton64_scalar(x[i], y[i], z[i]);
+        i += 1;
+    }
+}
+
+#[inline(never)]
+pub fn morton64_batch_opt(x: &[u64], y: &[u64], z: &[u64], out: &mut [u64])
+    requires { (length y.now ≡ length x.now) × (length z.now ≡ length x.now) × (length out.old ≡ length x.now) }
+    ensures len { length out.new ≡ length x.now }
+    ensures elems {
+        (k : ℕ) → k < length x.now →
+            get_or out.new k 0 ≡ specs.morton64_spec (get_or x.now k 0) (get_or y.now k 0) (get_or z.now k 0)
+    }
+{
+    let n = x.len();
+    let mut i: usize = 0;
+    'm64_opt_main: while i + 4 <= n {
+        let vx = load_u64x4(x, i);
+        let vy = load_u64x4(y, i);
+        let vz = load_u64x4(z, i);
+        let res = (expand_bits2_u64x4(vx) << u64x4::splat(2))
+            | (expand_bits2_u64x4(vy) << u64x4::splat(1))
+            | expand_bits2_u64x4(vz);
+        store_u64x4(out, i, res);
+        i += 4;
+    }
+    'm64_opt_tail: while i < n {
+        out[i] = morton64_scalar(x[i], y[i], z[i]);
+        i += 1;
+    }
+}
+
+// ============================================================================
+// 3. Bit-exact FMA Point-to-Box Distance (Regime B, scalar == f32x8 SIMD)
+// ============================================================================
+
+#[inline(always)]
+fn clamp_f32(v: f32, lo: f32, hi: f32) -> f32
+    ensures { result ≡ specs.clamp_spec v lo hi }
+{
+    let a = if v < lo { lo } else { v };
+    if hi < a { hi } else { a }
+}
+
+#[inline(always)]
+pub fn point_box_dist_f32_scalar(
+    px: f32, py: f32, pz: f32,
+    bmin_x: f32, bmin_y: f32, bmin_z: f32,
+    bmax_x: f32, bmax_y: f32, bmax_z: f32,
+) -> f32
+    ensures { specs.canonicalize result ≡ specs.point_box_dist_spec px py pz bmin_x bmin_y bmin_z bmax_x bmax_y bmax_z }
+{
+    let cx = clamp_f32(px, bmin_x, bmax_x);
+    let cy = clamp_f32(py, bmin_y, bmax_y);
+    let cz = clamp_f32(pz, bmin_z, bmax_z);
+    let dx = sub32(cx, px);
+    let dy = sub32(cy, py);
+    let dz = sub32(cz, pz);
+    let d2_0 = dx.mul_add(dx, 0.0_f32);
+    let d2_1 = dy.mul_add(dy, d2_0);
+    let d2_2 = dz.mul_add(dz, d2_1);
+    d2_2.sqrt()
+}
+
+#[inline(always)]
+fn clamp_f32x8(v: f32x8, lo: f32x8, hi: f32x8) -> f32x8
+    ensures {
+        (l : ℕ) → l < 8 →
+            specs.lane_f32 result l ≡ specs.clamp_spec (specs.lane_f32 v l) (specs.lane_f32 lo l) (specs.lane_f32 hi l)
+    }
+{
+    let a = v.simd_lt(lo).select(lo, v);
+    hi.simd_lt(a).select(hi, a)
+}
+
+#[inline(always)]
+fn point_box_dist_f32x8(
+    vpx: f32x8, vpy: f32x8, vpz: f32x8,
+    bmin_x: f32x8, bmin_y: f32x8, bmin_z: f32x8,
+    bmax_x: f32x8, bmax_y: f32x8, bmax_z: f32x8,
+) -> f32x8
+    ensures {
+        (l : ℕ) → l < 8 →
+            specs.clane_f32 result l ≡ specs.point_box_dist_spec
+                (specs.lane_f32 vpx l) (specs.lane_f32 vpy l) (specs.lane_f32 vpz l)
+                (specs.lane_f32 bmin_x l) (specs.lane_f32 bmin_y l) (specs.lane_f32 bmin_z l)
+                (specs.lane_f32 bmax_x l) (specs.lane_f32 bmax_y l) (specs.lane_f32 bmax_z l)
+    }
+{
+    let zero = f32x8::splat(0.0_f32);
+    let cx = clamp_f32x8(vpx, bmin_x, bmax_x);
+    let cy = clamp_f32x8(vpy, bmin_y, bmax_y);
+    let cz = clamp_f32x8(vpz, bmin_z, bmax_z);
+    let dx = cx - vpx;
+    let dy = cy - vpy;
+    let dz = cz - vpz;
+    let d2_0 = dx.mul_add(dx, zero);
+    let d2_1 = dy.mul_add(dy, d2_0);
+    let d2_2 = dz.mul_add(dz, d2_1);
+    d2_2.sqrt()
+}
+
+pub fn point_box_dist_f32_batch_base(
+    px: &[f32], py: &[f32], pz: &[f32],
+    bmin_x: &[f32], bmin_y: &[f32], bmin_z: &[f32],
+    bmax_x: &[f32], bmax_y: &[f32], bmax_z: &[f32],
+    out: &mut [f32],
+)
+    requires {
+        (length py.now ≡ length px.now)
+        × (length pz.now ≡ length px.now)
+        × (length bmin_x.now ≡ length px.now)
+        × (length bmin_y.now ≡ length px.now)
+        × (length bmin_z.now ≡ length px.now)
+        × (length bmax_x.now ≡ length px.now)
+        × (length bmax_y.now ≡ length px.now)
+        × (length bmax_z.now ≡ length px.now)
+        × (length out.old ≡ length px.now)
+    }
+    ensures len { length out.new ≡ length px.now }
+    ensures elems {
+        (k : ℕ) → k < length px.now →
+            specs.clane_f32 out.new k ≡ specs.point_box_dist_spec
+                (specs.lane_f32 px.now k) (specs.lane_f32 py.now k) (specs.lane_f32 pz.now k)
+                (specs.lane_f32 bmin_x.now k) (specs.lane_f32 bmin_y.now k) (specs.lane_f32 bmin_z.now k)
+                (specs.lane_f32 bmax_x.now k) (specs.lane_f32 bmax_y.now k) (specs.lane_f32 bmax_z.now k)
+    }
+{
+    let n = px.len();
+    let mut i: usize = 0;
+    'pbd_base: while i < n {
+        out[i] = point_box_dist_f32_scalar(
+            px[i], py[i], pz[i],
+            bmin_x[i], bmin_y[i], bmin_z[i],
+            bmax_x[i], bmax_y[i], bmax_z[i],
+        );
+        i += 1;
+    }
+}
+
+#[inline(never)]
+pub fn point_box_dist_f32_batch_opt(
+    px: &[f32], py: &[f32], pz: &[f32],
+    bmin_x: &[f32], bmin_y: &[f32], bmin_z: &[f32],
+    bmax_x: &[f32], bmax_y: &[f32], bmax_z: &[f32],
+    out: &mut [f32],
+)
+    requires {
+        (length py.now ≡ length px.now)
+        × (length pz.now ≡ length px.now)
+        × (length bmin_x.now ≡ length px.now)
+        × (length bmin_y.now ≡ length px.now)
+        × (length bmin_z.now ≡ length px.now)
+        × (length bmax_x.now ≡ length px.now)
+        × (length bmax_y.now ≡ length px.now)
+        × (length bmax_z.now ≡ length px.now)
+        × (length out.old ≡ length px.now)
+    }
+    ensures len { length out.new ≡ length px.now }
+    ensures elems {
+        (k : ℕ) → k < length px.now →
+            specs.clane_f32 out.new k ≡ specs.point_box_dist_spec
+                (specs.lane_f32 px.now k) (specs.lane_f32 py.now k) (specs.lane_f32 pz.now k)
+                (specs.lane_f32 bmin_x.now k) (specs.lane_f32 bmin_y.now k) (specs.lane_f32 bmin_z.now k)
+                (specs.lane_f32 bmax_x.now k) (specs.lane_f32 bmax_y.now k) (specs.lane_f32 bmax_z.now k)
+    }
+{
+    let n = px.len();
+    let mut i: usize = 0;
+    'pbd_opt_main: while i + 8 <= n {
+        let res = point_box_dist_f32x8(
+            load_f32x8(px, i), load_f32x8(py, i), load_f32x8(pz, i),
+            load_f32x8(bmin_x, i), load_f32x8(bmin_y, i), load_f32x8(bmin_z, i),
+            load_f32x8(bmax_x, i), load_f32x8(bmax_y, i), load_f32x8(bmax_z, i),
+        );
+        store_f32x8(out, i, res);
+        i += 8;
+    }
+    'pbd_opt_tail: while i < n {
+        out[i] = point_box_dist_f32_scalar(
+            px[i], py[i], pz[i],
+            bmin_x[i], bmin_y[i], bmin_z[i],
+            bmax_x[i], bmax_y[i], bmax_z[i],
+        );
+        i += 1;
+    }
+}
+
+#[test]
+fn test_arborx_smoke() {
+    let x32 = [1u32, 2, 3, 4, 5, 6, 7, 8, 9];
+    let y32 = [9u32, 8, 7, 6, 5, 4, 3, 2, 1];
+    let z32 = [0u32, 1, 2, 3, 4, 5, 6, 7, 8];
+    let mut b32 = [0u32; 9];
+    let mut o32 = [0u32; 9];
+    morton32_batch_base(&x32, &y32, &z32, &mut b32);
+    morton32_batch_opt(&x32, &y32, &z32, &mut o32);
+    assert_eq!(b32[0], o32[0]);
+    assert_eq!(b32[8], o32[8]);
+}

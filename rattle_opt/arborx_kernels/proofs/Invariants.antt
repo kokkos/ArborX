@@ -1,0 +1,100 @@
+-- SPDX-License-Identifier: BSD-3-Clause
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.arborx_kernels.crate.given use
+    morton32_batch_base-given, morton32_batch_opt-given,
+    morton64_batch_base-given, morton64_batch_opt-given,
+    point_box_dist_f32_batch_base-given, point_box_dist_f32_batch_opt-given
+from Rattle.arborx_kernels.specs use
+    clane_f32, lane_f32, morton32_spec, morton64_spec, point_box_dist_spec
+from native.List use get_or, length
+from std.Path use ◌≡◌
+
+abbrev pub morton32_batch_base {𝓁} : morton32_batch_base-given {𝓁, _}
+morton32_batch_base = record {
+  m32_base = λ now.
+      (now.i ≤ now.n)
+      × (length now.out.old ≡ now.n)
+      × ((k : ℕ) → k < now.i →
+          get_or now.out.old k 0 ≡ morton32_spec (get_or now.x.now k 0) (get_or now.y.now k 0) (get_or now.z.now k 0));
+  m32_base-measure = λ now. now.n - now.i;
+}
+
+abbrev pub morton32_batch_opt {𝓁} : morton32_batch_opt-given {𝓁, _}
+morton32_batch_opt = record {
+  m32_opt_main = λ now.
+      (now.i ≤ now.n)
+      × (length now.out.old ≡ now.n)
+      × ((k : ℕ) → k < now.i →
+          get_or now.out.old k 0 ≡ morton32_spec (get_or now.x.now k 0) (get_or now.y.now k 0) (get_or now.z.now k 0));
+  m32_opt_main-measure = λ now. now.n - now.i;
+  m32_opt_tail = λ now.
+      (now.i ≤ now.n)
+      × (length now.out.old ≡ now.n)
+      × ((k : ℕ) → k < now.i →
+          get_or now.out.old k 0 ≡ morton32_spec (get_or now.x.now k 0) (get_or now.y.now k 0) (get_or now.z.now k 0));
+  m32_opt_tail-measure = λ now. now.n - now.i;
+}
+
+abbrev pub morton64_batch_base {𝓁} : morton64_batch_base-given {𝓁, _}
+morton64_batch_base = record {
+  m64_base = λ now.
+      (now.i ≤ now.n)
+      × (length now.out.old ≡ now.n)
+      × ((k : ℕ) → k < now.i →
+          get_or now.out.old k 0 ≡ morton64_spec (get_or now.x.now k 0) (get_or now.y.now k 0) (get_or now.z.now k 0));
+  m64_base-measure = λ now. now.n - now.i;
+}
+
+abbrev pub morton64_batch_opt {𝓁} : morton64_batch_opt-given {𝓁, _}
+morton64_batch_opt = record {
+  m64_opt_main = λ now.
+      (now.i ≤ now.n)
+      × (length now.out.old ≡ now.n)
+      × ((k : ℕ) → k < now.i →
+          get_or now.out.old k 0 ≡ morton64_spec (get_or now.x.now k 0) (get_or now.y.now k 0) (get_or now.z.now k 0));
+  m64_opt_main-measure = λ now. now.n - now.i;
+  m64_opt_tail = λ now.
+      (now.i ≤ now.n)
+      × (length now.out.old ≡ now.n)
+      × ((k : ℕ) → k < now.i →
+          get_or now.out.old k 0 ≡ morton64_spec (get_or now.x.now k 0) (get_or now.y.now k 0) (get_or now.z.now k 0));
+  m64_opt_tail-measure = λ now. now.n - now.i;
+}
+
+abbrev pub point_box_dist_f32_batch_base {𝓁} : point_box_dist_f32_batch_base-given {𝓁, _}
+point_box_dist_f32_batch_base = record {
+  pbd_base = λ now.
+      (now.i ≤ now.n)
+      × (length now.out.old ≡ now.n)
+      × ((k : ℕ) → k < now.i →
+          clane_f32 now.out.old k ≡ point_box_dist_spec
+              (lane_f32 now.px.now k) (lane_f32 now.py.now k) (lane_f32 now.pz.now k)
+              (lane_f32 now.bmin_x.now k) (lane_f32 now.bmin_y.now k) (lane_f32 now.bmin_z.now k)
+              (lane_f32 now.bmax_x.now k) (lane_f32 now.bmax_y.now k) (lane_f32 now.bmax_z.now k));
+  pbd_base-measure = λ now. now.n - now.i;
+}
+
+abbrev pub point_box_dist_f32_batch_opt {𝓁} : point_box_dist_f32_batch_opt-given {𝓁, _}
+point_box_dist_f32_batch_opt = record {
+  pbd_opt_main = λ now.
+      (now.i ≤ now.n)
+      × (length now.out.old ≡ now.n)
+      × ((k : ℕ) → k < now.i →
+          clane_f32 now.out.old k ≡ point_box_dist_spec
+              (lane_f32 now.px.now k) (lane_f32 now.py.now k) (lane_f32 now.pz.now k)
+              (lane_f32 now.bmin_x.now k) (lane_f32 now.bmin_y.now k) (lane_f32 now.bmin_z.now k)
+              (lane_f32 now.bmax_x.now k) (lane_f32 now.bmax_y.now k) (lane_f32 now.bmax_z.now k));
+  pbd_opt_main-measure = λ now. now.n - now.i;
+  pbd_opt_tail = λ now.
+      (now.i ≤ now.n)
+      × (length now.out.old ≡ now.n)
+      × ((k : ℕ) → k < now.i →
+          clane_f32 now.out.old k ≡ point_box_dist_spec
+              (lane_f32 now.px.now k) (lane_f32 now.py.now k) (lane_f32 now.pz.now k)
+              (lane_f32 now.bmin_x.now k) (lane_f32 now.bmin_y.now k) (lane_f32 now.bmin_z.now k)
+              (lane_f32 now.bmax_x.now k) (lane_f32 now.bmax_y.now k) (lane_f32 now.bmax_z.now k));
+  pbd_opt_tail-measure = λ now. now.n - now.i;
+}
