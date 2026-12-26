@@ -34,11 +34,12 @@ enum class BoruvkaMode
 constexpr int ROOT_CHAIN_VALUE = -2;
 constexpr int FOLLOW_CHAIN_VALUE = -3;
 
+template <typename Coordinate>
 class DirectedEdge
 {
 public:
   unsigned long long directed_edge = ULLONG_MAX;
-  float weight = KokkosExt::ArithmeticTraits::infinity<float>::value;
+  Coordinate weight = KokkosExt::ArithmeticTraits::infinity<Coordinate>::value;
 
 private:
   static_assert(sizeof(unsigned long long) == 8);
@@ -80,7 +81,8 @@ public:
     return reverse() ? (directed_edge & mask_source) >> source_shift
                      : (directed_edge & mask_target) >> target_shift;
   }
-  KOKKOS_FUNCTION constexpr DirectedEdge(int source, int target, float weight)
+  KOKKOS_FUNCTION constexpr DirectedEdge(int source, int target,
+                                         Coordinate weight)
       : directed_edge{(source < target)
                           ? (mask_source &
                              (static_cast<unsigned long long>(source)
@@ -99,7 +101,7 @@ public:
   {}
   KOKKOS_DEFAULTED_FUNCTION constexpr DirectedEdge() = default;
   KOKKOS_FUNCTION explicit constexpr
-  operator Experimental::WeightedEdge<float>()
+  operator Experimental::WeightedEdge<Coordinate>()
   {
     return {source(), target(), weight};
   }
@@ -189,7 +191,7 @@ struct FindComponentNearestNeighbors
     };
     auto const leaf_permutation_i = HappyTreeFriends::getValue(_bvh, i).index;
 
-    DirectedEdge current_best{};
+    DirectedEdge<Coordinate> current_best{};
 
     // Use a reference for shared radii, and a copy otherwise.
     std::conditional_t<UseSharedRadii, Coordinate &, Coordinate> radius =
@@ -245,7 +247,8 @@ struct FindComponentNearestNeighbors
                 _metric(leaf_permutation_i,
                         HappyTreeFriends::getValue(_bvh, left_child).index,
                         distance_left);
-            DirectedEdge const candidate_edge{i, left_child, candidate_dist};
+            DirectedEdge<Coordinate> const candidate_edge{i, left_child,
+                                                          candidate_dist};
             if (candidate_edge < current_best)
             {
               current_best = candidate_edge;
@@ -266,11 +269,12 @@ struct FindComponentNearestNeighbors
         {
           if (HappyTreeFriends::isLeaf(_bvh, right_child))
           {
-            float const candidate_dist =
+            auto const candidate_dist =
                 _metric(leaf_permutation_i,
                         HappyTreeFriends::getValue(_bvh, right_child).index,
                         distance_right);
-            DirectedEdge const candidate_edge{i, right_child, candidate_dist};
+            DirectedEdge<Coordinate> const candidate_edge{i, right_child,
+                                                          candidate_dist};
             if (candidate_edge < current_best)
             {
               current_best = candidate_edge;

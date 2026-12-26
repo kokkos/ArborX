@@ -14,9 +14,10 @@
 namespace
 {
 
+template <typename Coordinate>
 KOKKOS_FUNCTION constexpr bool test_directed_edges()
 {
-  using namespace ArborX::Details;
+  using DirectedEdge = ArborX::Details::DirectedEdge<Coordinate>;
 
   static_assert(DirectedEdge{0, 1, 2.f}.weight == 2.f);
   static_assert(DirectedEdge{0, 1, 2.f}.source() == 0);
@@ -26,7 +27,8 @@ KOKKOS_FUNCTION constexpr bool test_directed_edges()
   static_assert(DirectedEdge{6, 5, 4.f}.source() == 6);
   static_assert(DirectedEdge{6, 5, 4.f}.target() == 5);
 
-  constexpr auto inf = KokkosExt::ArithmeticTraits::infinity<float>::value;
+  constexpr auto inf =
+      ArborX::Details::KokkosExt::ArithmeticTraits::infinity<Coordinate>::value;
   static_assert(DirectedEdge{}.weight == inf);
   static_assert(DirectedEdge{}.source() == INT_MAX);
   static_assert(DirectedEdge{}.target() == INT_MAX);
@@ -42,11 +44,13 @@ KOKKOS_FUNCTION constexpr bool test_directed_edges()
 
   return true;
 }
-static_assert(test_directed_edges()); // avoid warning unused function
+static_assert(test_directed_edges<float>());  // avoid warning unused function
+static_assert(test_directed_edges<double>()); // avoid warning unused function
 
+template <typename Coordinate>
 KOKKOS_FUNCTION constexpr bool test_weighted_edges()
 {
-  using WeightedEdge = ArborX::Experimental::WeightedEdge<float>;
+  using WeightedEdge = ArborX::Experimental::WeightedEdge<Coordinate>;
 
   static_assert(WeightedEdge{1, 2, 3} < WeightedEdge{1, 2, 4});
 
@@ -62,6 +66,7 @@ KOKKOS_FUNCTION constexpr bool test_weighted_edges()
 
   return true;
 }
-static_assert(test_weighted_edges()); // avoid warning unused function
+static_assert(test_weighted_edges<float>());  // avoid warning unused function
+static_assert(test_weighted_edges<double>()); // avoid warning unused function
 
 } // namespace
