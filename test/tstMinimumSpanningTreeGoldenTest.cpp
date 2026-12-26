@@ -24,7 +24,7 @@
 
 namespace Test
 {
-struct UndirectedEdge : ArborX::Experimental::WeightedEdge
+struct UndirectedEdge : ArborX::Experimental::WeightedEdge<float>
 {
 private:
   friend bool operator==(UndirectedEdge const &lhs, UndirectedEdge const &rhs)
@@ -32,8 +32,9 @@ private:
     return ((lhs.source == rhs.source && lhs.target == rhs.target) ||
             (lhs.source == rhs.target && lhs.target == rhs.source));
   }
-  friend std::ostream &operator<<(std::ostream &os,
-                                  ArborX::Experimental::WeightedEdge const &e)
+  friend std::ostream &
+  operator<<(std::ostream &os,
+             ArborX::Experimental::WeightedEdge<float> const &e)
   {
     os << e.source << " -> " << e.target << " [weight=" << e.weight << "]";
     return os;

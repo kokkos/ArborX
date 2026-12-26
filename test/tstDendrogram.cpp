@@ -25,15 +25,16 @@
 
 BOOST_AUTO_TEST_SUITE(Dendrogram)
 
-using ArborX::Experimental::WeightedEdge;
 namespace tt = boost::test_tools;
 
 namespace
 {
 
-template <class ExecutionSpace>
-auto buildDendrogram(ExecutionSpace const &exec_space,
-                     std::vector<WeightedEdge> const &edges_host)
+template <class ExecutionSpace, typename Coordinate>
+auto buildDendrogram(
+    ExecutionSpace const &exec_space,
+    std::vector<ArborX::Experimental::WeightedEdge<Coordinate>> const
+        &edges_host)
 {
   using ArborXTest::toView;
   auto edges = toView<ExecutionSpace>(edges_host, "Test::edges");
@@ -54,7 +55,7 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(dendrogram_union_find, DeviceType,
                               ARBORX_DEVICE_TYPES)
 {
   using ExecutionSpace = typename DeviceType::execution_space;
-  using ArborX::Experimental::WeightedEdge;
+  using WeightedEdge = ArborX::Experimental::WeightedEdge<float>;
 
   ExecutionSpace space;
 
