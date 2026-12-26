@@ -15,7 +15,6 @@
 #include <algorithms/ArborX_Reducer.hpp>
 #include <detail/ArborX_NearestBufferProvider.hpp>
 #include <detail/ArborX_Predicates.hpp>
-#include <kokkos_ext/ArborX_KokkosExtArithmeticTraits.hpp>
 #include <kokkos_ext/ArborX_KokkosExtStdAlgorithms.hpp>
 #include <kokkos_ext/ArborX_KokkosExtViewHelpers.hpp>
 #include <misc/ArborX_Exception.hpp>
@@ -163,6 +162,9 @@ struct BruteForceImpl
     int const n_indexables = values.size();
     int const n_predicates = predicates.size();
 
+    if (n_indexables == 0)
+      return;
+
     using Coordinate = decltype(predicates(0).distance(indexables(0)));
     NearestBufferProvider<MemorySpace, Coordinate> buffer_provider(space,
                                                                    predicates);
@@ -195,21 +197,13 @@ struct BruteForceImpl
               heap(UnmanagedStaticVector<PairIndexDistance>(buffer.data(),
                                                             buffer.size()));
 
-          using Coordinate =
-              decltype(std::declval<Predicates>()(0).distance(indexables(0)));
-
-          // Nodes with a distance that exceed that radius can safely be
-          // discarded. Initialize the radius to infinity and tighten it once k
-          // neighbors have been found.
-          auto radius =
-              KokkosExt::ArithmeticTraits::infinity<Coordinate>::value;
-
           int j = 0;
           for (; j < n_indexables && j < k; ++j)
           {
             auto const distance = predicate.distance(indexables(j));
             heap.push(Kokkos::make_pair(j, distance));
           }
+          auto radius = heap.top().second;
           for (; j < n_indexables; ++j)
           {
             auto const distance = predicate.distance(indexables(j));
