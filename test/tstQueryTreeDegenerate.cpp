@@ -444,6 +444,35 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(not_exceeding_stack_capacity_nearest_predicate,
                                      indices, offset));
   BOOST_TEST(ArborX::Details::KokkosExt::lastElement(space, offset) == n);
 }
+
+BOOST_AUTO_TEST_CASE_TEMPLATE(nearest_cutoff_after_seeding, TreeTypeTraits,
+                              TreeTypeTraitsList)
+{
+  using Tree = typename TreeTypeTraits::type;
+  using ExecutionSpace = typename TreeTypeTraits::execution_space;
+  using DeviceType = typename TreeTypeTraits::device_type;
+  using BoundingVolume = typename Tree::bounding_volume_type;
+  constexpr int DIM = ArborX::GeometryTraits::dimension_v<BoundingVolume>;
+  using Coordinate = ArborX::GeometryTraits::coordinate_type_t<BoundingVolume>;
+  using Point = ArborX::Point<DIM, Coordinate>;
+  using Box = ArborX::Box<DIM, Coordinate>;
+
+  auto const tree =
+      make<Tree, Box>(ExecutionSpace{}, {
+                                            {{{1, 0, 0}}, {{1, 0, 0}}},
+                                            {{{2, 0, 0}}, {{2, 0, 0}}},
+                                            {{{4, 0, 0}}, {{4, 0, 0}}},
+                                        });
+
+  ARBORX_TEST_QUERY_TREE(
+      ExecutionSpace{}, tree,
+      (makeNearestQueries<DeviceType, Point>({
+          {{{0, 0, 0}}, 1},
+          {{{0, 0, 0}}, 2},
+          {{{4, 0, 0}}, 2},
+      })),
+      make_reference_solution<int>({0, 0, 1, 2, 1}, {0, 1, 3, 5}));
+}
 #endif
 
 BOOST_AUTO_TEST_SUITE_END()
