@@ -63,9 +63,10 @@ struct MutualReachability
   }
 };
 
+template <class Coordinate>
 struct Euclidean
 {
-  using value_type = float;
+  using value_type = Coordinate;
   using size_type = int;
   KOKKOS_FUNCTION value_type operator()(size_type /*i*/, size_type /*j*/,
                                         value_type distance_ij) const

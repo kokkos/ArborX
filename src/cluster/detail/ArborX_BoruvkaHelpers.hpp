@@ -167,8 +167,6 @@ struct FindComponentNearestNeighbors
 
   KOKKOS_FUNCTION void operator()(int i) const
   {
-    constexpr auto inf = KokkosExt::ArithmeticTraits::infinity<float>::value;
-
     auto const distance2node = [bounding_volume_i =
                                     HappyTreeFriends::getIndexable(_bvh, i),
                                 &bvh = _bvh](int j) {
@@ -179,6 +177,11 @@ struct FindComponentNearestNeighbors
                        bounding_volume_i,
                        HappyTreeFriends::getInternalBoundingVolume(bvh, j));
     };
+    using Coordinate = typename Radii::value_type;
+    static_assert(std::is_same_v<Coordinate, decltype(distance2node(0))>);
+
+    constexpr auto inf =
+        KokkosExt::ArithmeticTraits::infinity<Coordinate>::value;
 
     auto const component = _labels(i);
     auto const predicate = [label_i = component, &labels = _labels](int j) {
@@ -189,7 +192,7 @@ struct FindComponentNearestNeighbors
     DirectedEdge current_best{};
 
     // Use a reference for shared radii, and a copy otherwise.
-    std::conditional_t<UseSharedRadii, float &, float> radius =
+    std::conditional_t<UseSharedRadii, Coordinate &, Coordinate> radius =
         _radii(component);
 
     constexpr int SENTINEL = -1;
@@ -197,13 +200,13 @@ struct FindComponentNearestNeighbors
     auto *stack_ptr = stack;
     *stack_ptr++ = SENTINEL;
 #if !defined(__CUDA_ARCH__) && !defined(__HIP_DEVICE_COMPILE__)
-    float stack_distance[64];
+    Coordinate stack_distance[64];
     auto *stack_distance_ptr = stack_distance;
     *stack_distance_ptr++ = 0;
 #endif
 
     int node = HappyTreeFriends::getRoot(_bvh);
-    float distance_node = 0;
+    Coordinate distance_node = 0;
 
     // Important! The truncation radius is computed using the provided metric,
     // rather than just assigning the Euclidean distance. This only works for
@@ -217,8 +220,8 @@ struct FindComponentNearestNeighbors
 
       int left_child;
       int right_child;
-      float distance_left = inf;
-      float distance_right = inf;
+      auto distance_left = inf;
+      auto distance_right = inf;
 
       // Note it is <= instead of < when comparing with radius here and below.
       // The reason is that in Boruvka it matters which of the equidistant
@@ -238,7 +241,7 @@ struct FindComponentNearestNeighbors
         {
           if (HappyTreeFriends::isLeaf(_bvh, left_child))
           {
-            float const candidate_dist =
+            auto const candidate_dist =
                 _metric(leaf_permutation_i,
                         HappyTreeFriends::getValue(_bvh, left_child).index,
                         distance_left);
