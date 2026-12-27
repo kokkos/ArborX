@@ -35,7 +35,7 @@ struct MinimumSpanningTree
   using memory_space = MemorySpace;
   static_assert(Kokkos::is_memory_space<MemorySpace>::value);
 
-  Kokkos::View<WeightedEdge *, MemorySpace> edges;
+  Kokkos::View<WeightedEdge<float> *, MemorySpace> edges;
   Kokkos::View<int *, MemorySpace> dendrogram_parents;
   Kokkos::View<float *, MemorySpace> dendrogram_parent_heights;
   Kokkos::View<int *, MemorySpace> _chain_offsets;

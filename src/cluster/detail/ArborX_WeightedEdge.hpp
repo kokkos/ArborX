@@ -18,11 +18,12 @@
 namespace ArborX::Experimental
 {
 
+template <typename Coordinate = float>
 struct WeightedEdge
 {
   int source;
   int target;
-  float weight;
+  Coordinate weight;
 
 private:
   // performs lexicographical comparison by comparing first the weights and then
@@ -31,16 +32,14 @@ private:
                                                   WeightedEdge const &rhs)
   {
     if (lhs.weight != rhs.weight)
-    {
       return (lhs.weight < rhs.weight);
-    }
+
     using Kokkos::min;
     auto const lhs_min = min(lhs.source, lhs.target);
     auto const rhs_min = min(rhs.source, rhs.target);
     if (lhs_min != rhs_min)
-    {
       return (lhs_min < rhs_min);
-    }
+
     using Kokkos::max;
     auto const lhs_max = max(lhs.source, lhs.target);
     auto const rhs_max = max(rhs.source, rhs.target);

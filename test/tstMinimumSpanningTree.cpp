@@ -22,8 +22,9 @@ namespace ArborX
 namespace Experimental
 {
 // NOTE not sure why but wasn't detected when defined in the global namespace
-inline constexpr bool operator==(WeightedEdge const &lhs,
-                                 WeightedEdge const &rhs)
+template <typename Coordinate>
+inline constexpr bool operator==(WeightedEdge<Coordinate> const &lhs,
+                                 WeightedEdge<Coordinate> const &rhs)
 {
   return !(lhs < rhs) && !(rhs < lhs);
 }
@@ -32,16 +33,17 @@ inline constexpr bool operator==(WeightedEdge const &lhs,
 
 void test_weighted_edges_comparison_compile_only()
 {
-  using ArborX::Experimental::WeightedEdge;
+  using WeightedEdge = ArborX::Experimental::WeightedEdge<float>;
   static_assert(WeightedEdge{1, 2, 3} == WeightedEdge{1, 2, 3});
   static_assert(WeightedEdge{1, 2, 3} == WeightedEdge{2, 1, 3});
 }
 
-template <>
+template <typename Coordinate>
 struct boost::test_tools::tt_detail::print_log_value<
-    ArborX::Experimental::WeightedEdge>
+    ArborX::Experimental::WeightedEdge<Coordinate>>
 {
-  void operator()(std::ostream &os, ArborX::Experimental::WeightedEdge const &e)
+  void operator()(std::ostream &os,
+                  ArborX::Experimental::WeightedEdge<Coordinate> const &e)
   {
     os << e.source << " -> " << e.target << " [weight=" << e.weight << "]";
   }
@@ -88,7 +90,7 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(minimum_spanning_tree_rounding, DeviceType,
   ExecutionSpace exec_space;
 
   using Point = ArborX::Point<3>;
-  using WeightedEdge = ArborX::Experimental::WeightedEdge;
+  using WeightedEdge = ArborX::Experimental::WeightedEdge<float>;
 
   // Reduced from the golden test. Contracting multiply-adds in the initial
   // radius but not in traversal made the radius one ULP too small, so neither
@@ -112,7 +114,7 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(minimum_spanning_tree, DeviceType,
   ExecutionSpace exec_space;
 
   using Point = ArborX::Point<3>;
-  using WeightedEdge = ArborX::Experimental::WeightedEdge;
+  using WeightedEdge = ArborX::Experimental::WeightedEdge<float>;
 
   { // equidistant points
     // 0     1     2     3     4

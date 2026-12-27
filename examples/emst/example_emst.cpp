@@ -15,9 +15,10 @@
 
 #include <iostream>
 
-template <typename MemorySpace>
+template <typename MemorySpace, typename Coordinate>
 void printEdges(
-    Kokkos::View<ArborX::Experimental::WeightedEdge *, MemorySpace> edges)
+    Kokkos::View<ArborX::Experimental::WeightedEdge<Coordinate> *, MemorySpace>
+        edges)
 {
   auto edges_host =
       Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace{}, edges);

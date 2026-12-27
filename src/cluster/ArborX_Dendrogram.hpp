@@ -43,8 +43,9 @@ struct Dendrogram
   {}
 
   template <typename ExecutionSpace>
-  Dendrogram(ExecutionSpace const &exec_space,
-             Kokkos::View<Experimental::WeightedEdge *, MemorySpace> edges)
+  Dendrogram(
+      ExecutionSpace const &exec_space,
+      Kokkos::View<Experimental::WeightedEdge<float> *, MemorySpace> edges)
       : _parents("ArborX::Dendrogram::parents", 0)
       , _parent_heights("ArborX::Dendrogram::parent_heights", 0)
   {
@@ -86,7 +87,7 @@ private:
   template <typename ExecutionSpace>
   static void splitEdges(
       ExecutionSpace const &exec_space,
-      Kokkos::View<Experimental::WeightedEdge *, MemorySpace> edges,
+      Kokkos::View<Experimental::WeightedEdge<float> *, MemorySpace> edges,
       Kokkos::View<Details::UnweightedEdge *, MemorySpace> unweighted_edges,
       Kokkos::View<float *, MemorySpace> weights)
   {
