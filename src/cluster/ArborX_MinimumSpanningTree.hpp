@@ -123,10 +123,11 @@ private:
                     Kokkos::subview(labels, std::make_pair((decltype(n))0, n)));
     Kokkos::Profiling::popRegion();
 
-    Kokkos::View<Details::DirectedEdge *, MemorySpace> component_out_edges(
-        Kokkos::view_alloc(space, Kokkos::WithoutInitializing,
-                           "ArborX::MST::component_out_edges"),
-        n);
+    Kokkos::View<Details::DirectedEdge<float> *, MemorySpace>
+        component_out_edges(
+            Kokkos::view_alloc(space, Kokkos::WithoutInitializing,
+                               "ArborX::MST::component_out_edges"),
+            n);
 
     Kokkos::View<float *, MemorySpace> weights(
         Kokkos::view_alloc(space, Kokkos::WithoutInitializing,
@@ -199,7 +200,7 @@ private:
       Details::reduceLabels(space, tree_parents, labels);
 
       constexpr auto inf = KokkosExt::ArithmeticTraits::infinity<float>::value;
-      constexpr Details::DirectedEdge uninitialized_edge;
+      constexpr Details::DirectedEdge<float> uninitialized_edge;
       Kokkos::deep_copy(space, component_out_edges, uninitialized_edge);
       Kokkos::deep_copy(space, weights, inf);
       Kokkos::deep_copy(space, radii, inf);
