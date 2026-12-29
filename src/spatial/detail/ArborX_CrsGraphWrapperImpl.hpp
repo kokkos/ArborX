@@ -16,6 +16,7 @@
 #include <detail/ArborX_AttachIndices.hpp>
 #include <detail/ArborX_Callbacks.hpp>
 #include <detail/ArborX_Iota.hpp>
+#include <detail/ArborX_Node.hpp> // #define
 #include <detail/ArborX_PermutedData.hpp>
 #include <detail/ArborX_Predicates.hpp>
 #include <detail/ArborX_SpaceFillingCurves.hpp>
@@ -64,6 +65,7 @@ struct InsertGenerator
   CountView _counts;
   PermutedOffset _permuted_offset;
 
+  // here??
   using ValueType = typename OutputView::value_type;
 
   template <typename Predicate, typename Value>
@@ -424,7 +426,16 @@ void queryDispatch(Tag, Tree const &tree, ExecutionSpace const &space,
     expand(scene_bounding_box, tree.bounds());
     auto permute = computeSpaceFillingCurvePermutation(
         space, PredicateIndexables<Predicates>{predicates},
-        Experimental::Morton32{}, scene_bounding_box);
+
+#if MORTON_LENGTH == 63
+        Experimental::Morton64{},
+#elif MORTON_LENGTH == 10
+        Experimental::Morton10{},
+#else
+        Experimental::Morton32{},
+#endif
+        scene_bounding_box);
+
     Kokkos::Profiling::popRegion();
 
     queryImpl(space, tree, predicates, callback, out, offset, permute,

@@ -12,13 +12,20 @@
 #ifndef ARBORX_TREE_CONSTRUCTION_HPP
 #define ARBORX_TREE_CONSTRUCTION_HPP
 
+inline double insert_leaf;
+inline double insert_node;
 #include <algorithms/ArborX_Expand.hpp>
 #include <algorithms/ArborX_Reducer.hpp>
+#include <detail/ArborX_Node.hpp> // #define
 #include <detail/ArborX_Node.hpp> // makeLeafNode
 #include <kokkos_ext/ArborX_KokkosExtArithmeticTraits.hpp>
 #include <misc/ArborX_Exception.hpp>
 
+#include <Kokkos_BitManipulation.hpp>
 #include <Kokkos_Core.hpp>
+
+#include <bitset>
+#include <cstdio>
 
 namespace ArborX::Details::TreeConstruction
 {
@@ -70,7 +77,8 @@ initializeSingleLeafTree(ExecutionSpace const &space, Values const &values,
 
 template <typename Values, typename IndexableGetter,
           typename PermutationIndices, typename LinearOrdering,
-          typename LeafNodes, typename InternalNodes>
+          typename LeafNodes, typename InternalNodes, typename PrefixNodes,
+          typename LeafPrimitives, typename RootID>
 class GenerateHierarchy
 {
   static constexpr int UNTOUCHED_NODE = -1;
@@ -81,29 +89,76 @@ class GenerateHierarchy
       typename InternalNodes::value_type::bounding_volume_type;
 
 public:
+  struct Stackless
+  {};
+
+  // HERE!!!!!!!!!!!!!!!!!!!!!!!!!!!!!1
   template <typename ExecutionSpace>
   GenerateHierarchy(ExecutionSpace const &space, Values const &values,
                     IndexableGetter const &indexable_getter,
                     PermutationIndices const &permutation_indices,
                     LinearOrdering const &sorted_morton_codes,
                     LeafNodes leaf_nodes, InternalNodes internal_nodes,
-                    BoundingVolume &bounds)
+
+                    PrefixNodes prefix_nodes, LeafPrimitives leaf_primitives,
+                    RootID root_id, BoundingVolume &bounds)
       : _values(values)
       , _indexable_getter(indexable_getter)
       , _permutation_indices(permutation_indices)
       , _sorted_morton_codes(sorted_morton_codes)
       , _leaf_nodes(leaf_nodes)
       , _internal_nodes(internal_nodes)
+
+      , _prefix_nodes(prefix_nodes)
+      , _leaf_primitives(leaf_primitives)
+
+      , _root_id(root_id)
+
       , _ranges(Kokkos::view_alloc(space, Kokkos::WithoutInitializing,
                                    "ArborX::BVH::BVH::ranges"),
                 internal_nodes.extent(0))
       , _num_internal_nodes(_internal_nodes.extent_int(0))
   {
+#ifdef STACKLESS_ALGORITHM
+
+    // Set root_id
+    // Copy device -> host
+
+    auto first_subview =
+        Kokkos::subview(_sorted_morton_codes, std::pair<int, int>{0, 1});
+    auto first =
+        Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace{}, first_subview);
+
+    auto last_subview = Kokkos::subview(
+        _sorted_morton_codes,
+        std::pair<int, int>{_values.size() - 1, _values.size()});
+    auto last =
+        Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace{}, last_subview);
+
+    auto id = getCommonPrefixFromLeaves(first(0), last(0));
+    Kokkos::deep_copy(_root_id, id);
+#endif
+
     Kokkos::deep_copy(space, _ranges, UNTOUCHED_NODE);
 
+#ifdef STACKLESS_ALGORITHM
+    Kokkos::parallel_for("ArborX::TreeConstruction::generate_hierarchy",
+                         Kokkos::RangePolicy<ExecutionSpace, Stackless>(
+                             space, 0, leaf_nodes.extent(0)),
+                         *this);
+
+#else
     Kokkos::parallel_for("ArborX::TreeConstruction::generate_hierarchy",
                          Kokkos::RangePolicy(space, 0, leaf_nodes.extent(0)),
                          *this);
+
+#endif
+   // printf("unordered map operations insert leaf: %f  insert node: %f ****\n", insert_leaf,insert_node);
+
+    // int ext = leaf_nodes.extent(0);
+    // for (int i = 0; i < ext; i++)
+    // this->operator()(i);
+    // this->operator()(Stackless{}, i);
 
     Kokkos::deep_copy(
         space,
@@ -162,11 +217,48 @@ public:
     // Morton comparison. Thus, we add LLONG_MIN to it.
     auto const x = _sorted_morton_codes(i) ^ _sorted_morton_codes(i + 1);
 
+#ifdef TRACE_PRINTING
+    // auto print_bin = [&](int num) {
+    //   for (int i = _morton_code_bit_len; i >= 0; --i)
+    //     printf("%d", (num >> i) & 1);
+    // };
+    // printf("delta of (%d=%d,%d=%d): \n", i, _sorted_morton_codes(i), i + 1,
+    //        _sorted_morton_codes(i + 1));
+    // print_bin(_sorted_morton_codes(i));
+    // printf("\n");
+    // print_bin(_sorted_morton_codes(i + 1));
+    // printf("\n");
+#endif
+
+    auto ret = x + (!x) * (min_value + (i ^ (i + 1))) - 1;
+
+    return ret;
+    // return x + (!x) * (min_value + (i ^ (i + 1))) - 1;
+    //                                             ^^^
+    //  When using 63 bits for Morton codes, the LLONG_MAX is actually a valid
+    //  code. As we want the return statement above to return a value always
+    //  greater than anything here, we downshift by 1.
+  }
+
+  KOKKOS_FUNCTION
+  DeltaValueType longest_common_prefix(int const i, int const j) const
+  {
+
+    constexpr auto max_value =
+        KokkosExt::ArithmeticTraits::finite_max<DeltaValueType>::value;
+    constexpr auto min_value =
+        KokkosExt::ArithmeticTraits::finite_min<DeltaValueType>::value;
+
+    // This check is here simply to avoid code complications in the main
+    // operator
+
+    //?? shouldnt i<_sorted_morton_codes.length
+    if (i < 0 || i >= _num_internal_nodes)
+      return max_value;
+
+    auto const x = _sorted_morton_codes(i) ^ _sorted_morton_codes(j);
+
     return x + (!x) * (min_value + (i ^ (i + 1))) - 1;
-    //                                            ^^^
-    // When using 63 bits for Morton codes, the LLONG_MAX is actually a valid
-    // code. As we want the return statement above to return a value always
-    // greater than anything here, we downshift by 1.
   }
 
   template <typename Node>
@@ -194,8 +286,206 @@ public:
     node.rope = rope;
   }
 
+  // Added
+
+#ifdef STACKLESS_ALGORITHM
+ KOKKOS_FUNCTION  void operator()(Stackless, int i) const
+  {
+
+#ifdef TRACE_PRINTING
+    auto print_bin = [&](unsigned long long num) {
+      for (int i = _morton_code_bit_len; i >= 0; --i)
+        printf("%lld", (num >> i) & 1ULL);
+      printf("\n");
+    };
+#endif
+
+    // algorithm1
+   
+    // Index in the original order values were given in
+    auto const original_index = _permutation_indices(i);
+    auto primitive = _values(original_index);
+
+    // Initialize leaf primitive
+    unsigned long long node_id = setMortonCodeLengthBit(_sorted_morton_codes(i));
+    
+    {
+      //Kokkos::Timer timer;
+
+      auto result = _leaf_primitives.insert(node_id, primitive);
+      if (result.failed())
+      {
+        printf(" Leaf FAILED!\n");
+        // int index = Kokkos::atomic_fetch_add(&count(), 1);
+        // overflow(index) = Entry{node_id, primitive};
+      }
+      //insert_leaf += timer.seconds();
+    }
+
+
+
+
+    BoundingVolume bounding_volume{};
+    expand(bounding_volume, _indexable_getter(primitive));
+
+    // For a leaf node, the range is just one index
+    int range_left = i;
+    int range_right = i;
+
+    auto delta_left = delta(range_left - 1);
+    auto delta_right = delta(range_right);
+
+    // Walk toward the root
+#ifdef TRACE_PRINTING
+    printf("leaf: %d\n Start Loop\n", i);
+#endif
+
+    /*
+      Kokkos::Timer timer;
+      double time = timer.seconds();
+    */
+    do
+    {
+      int code_length = getCodeLength(node_id);
+#ifdef TRACE_PRINTING
+      printf("node_id: ");
+      print_bin(node_id);
+      printf("\n\n");
+#endif
+
+      // 1.Determine parent_split_position based on determining if this node is
+      // left or right child of its parent
+      bool const is_left_child = (delta_right < delta_left);
+      int const parent_split_position =
+          is_left_child ? range_right : range_left - 1;
+
+      // 1. Update ranges: ranges will be equal parent ranges.
+
+      if (is_left_child)
+      {
+        range_right = Kokkos::atomic_compare_exchange(
+            &_ranges(parent_split_position), UNTOUCHED_NODE, range_left);
+        if (range_right == UNTOUCHED_NODE)
+          break;
+
+        delta_right = delta(range_right);
+      }
+      else
+      {
+        range_left = Kokkos::atomic_compare_exchange(
+            &_ranges(parent_split_position), UNTOUCHED_NODE, range_right);
+        if (range_left == UNTOUCHED_NODE)
+          break;
+
+        delta_left = delta(range_left - 1);
+      }
+
+      Kokkos::load_fence();
+
+      // Get children indexes of that parent
+      // (which are the current node and its sibling)
+      unsigned long long left_child_id =
+          (parent_split_position == range_left)
+              ? setMortonCodeLengthBit(_sorted_morton_codes(range_left))
+              : getCommonPrefixFromLeaves(
+                    _sorted_morton_codes(range_left),
+                    _sorted_morton_codes(parent_split_position));
+
+      unsigned long long right_child_id =
+          (parent_split_position + 1 == range_right)
+              ? setMortonCodeLengthBit(_sorted_morton_codes(range_right))
+              : getCommonPrefixFromLeaves(
+                    _sorted_morton_codes(range_right),
+                    _sorted_morton_codes(parent_split_position + 1));
+
+      unsigned long long sibling_id =
+          is_left_child ? right_child_id : left_child_id;
+      bool is_sibling_node_leaf =
+          (is_left_child) ? (parent_split_position + 1 == range_right)
+                          : (parent_split_position == range_left);
+
+      // update bounding box for the parent: expand the current node bounding
+      // box with its sibling node's.
+      if (is_sibling_node_leaf)
+      {
+        auto idx = _leaf_primitives.find(sibling_id);
+
+       
+        // comment assert
+        //assert(_leaf_primitives.valid_at(idx));
+        expand(bounding_volume, _indexable_getter(_leaf_primitives.value_at(idx)));
+      }
+      else
+      {
+
+        auto idx = _prefix_nodes.find(sibling_id);
+        // comment assert
+        //assert(_prefix_nodes.valid_at(idx));
+        expand(bounding_volume, _prefix_nodes.value_at(idx).bounding_volume);
+      }
+
+      // Having the full range for the parent, we can compute its index
+      unsigned long long parent_id = getCommonPrefixFromLeaves(
+          _sorted_morton_codes(range_left), _sorted_morton_codes(range_right));
+
+      auto parent_node = PrefixNode<BoundingVolume>{};
+      parent_node.left_child = left_child_id;
+      parent_node.right_child = right_child_id;
+      parent_node.bounding_volume = bounding_volume;
+
+      {
+           // Kokkos::Timer timer;
+            auto result = _prefix_nodes.insert(parent_id, parent_node);
+            //insert_node += timer.seconds();
+
+            if (result.failed())
+            {
+              printf("Parent FAILED!\n");
+              // int index = Kokkos::atomic_fetch_add(&count(), 1);
+              // overflow(index) = Entry{node_id, primitive};
+            }
+      }
+
+
+#ifdef TRACE_PRINTING
+      //// print bounding box:
+      // printf("parent_node BV: \n");
+      // for (int k = 0; k < 3; k++)
+      //   printf("%f ", bounding_volume._min_corner[k]);
+      // printf("\n");
+      // for (int k = 0; k < 3; k++)
+      //   printf("%f ", bounding_volume._max_corner[k]);
+      // printf("\n");
+      // printf("---------------------\n");
+
+      /*printf("code_length: %d\n", code_length);
+      printf("parent: ");
+      print_bin(node);
+
+      printf("ranges: (%d,%d) \n", range_left, range_right);
+
+      printf("left:  ");
+      print_bin(left_child_id);
+      printf("right: ");
+      print_bin(right_child_id);
+
+      printf("------------------------\n");*/
+#endif
+
+      node_id = parent_id;
+
+    } while (node_id != _root_id());
+    
+#ifdef TRACE_PRINTING
+    printf("Loop Done\n===========================================\n");
+#endif
+  }
+#endif
+
   KOKKOS_FUNCTION void operator()(int i) const
   {
+    // algorithm2
+  
     // Index in the original order values were given in
     auto const original_index = _permutation_indices(i);
 
@@ -218,10 +508,28 @@ public:
     // Walk toward the root and do process it even though technically its
     // bounding box has already been computed (bounding box of the scene)
     auto const root = internalIndex(0);
+
+#ifdef TRACE_PRINTING
+    printf("leaf: %d\n Start Loop\n-------\n", i);
+#endif
+
+   
     do
     {
+
+#ifdef TRACE_PRINTING
+      printf("i: %d\n", i);
+#endif
+
       // Determine whether this node is left or right child of its parent
       bool const is_left_child = (delta_right < delta_left);
+
+#ifdef TRACE_PRINTING
+      if (is_left_child)
+        printf("left child\n");
+      else
+        printf("right child\n");
+#endif
 
       int left_child;
       if (is_left_child)
@@ -254,6 +562,12 @@ public:
         // apetrei index) to the range boundary.
         left_child = i;
         int right_child = apetrei_parent + 1;
+
+#ifdef TRACE_PRINTING
+        printf("left_child: %d\n", left_child);
+        printf("right_child: %d \n", right_child);
+#endif
+
         bool const right_child_is_leaf = (right_child == range_right);
 
         delta_right = delta(range_right);
@@ -282,6 +596,11 @@ public:
           break;
 
         left_child = apetrei_parent;
+
+#ifdef TRACE_PRINTING
+        printf("left_child: %d\n", left_child);
+#endif
+
         bool const left_child_is_leaf = (left_child == range_left);
 
         delta_left = delta(range_left - 1);
@@ -301,13 +620,40 @@ public:
       int const karras_parent =
           delta_right < delta_left ? range_right : range_left;
 
+#ifdef TRACE_PRINTING
+      printf("\n");
+      printf("range_left: %d\n", range_left);
+      printf("range_right: %d\n", range_right);
+
+      printf("delta_left: %d\n", delta_left);
+      printf("delta_right: %d\n", delta_right);
+
+      printf("karras_parent: %d\n", karras_parent);
+#endif
+
       auto &parent_node = _internal_nodes(karras_parent);
+
       parent_node.left_child = left_child;
       setRope(parent_node, range_right, delta_right);
       parent_node.bounding_volume = bounding_volume;
 
+#ifdef TRACE_PRINTING
+      printf("parent_node BV: \n");
+      for (int k = 0; k < 3; k++)
+        printf("%f ", bounding_volume._min_corner[k]);
+      printf("\n");
+      for (int k = 0; k < 3; k++)
+        printf("%f ", bounding_volume._max_corner[k]);
+      printf("\n");
+      printf("---------------------\n");
+#endif
+
       i = internalIndex(karras_parent);
     } while (i != root);
+
+#ifdef TRACE_PRINTING
+    printf("Loop Done\n===========================================\n");
+#endif
   }
 
 private:
@@ -317,15 +663,152 @@ private:
   LinearOrdering _sorted_morton_codes;
   LeafNodes _leaf_nodes;
   InternalNodes _internal_nodes;
+
+  PrefixNodes _prefix_nodes;
+  LeafPrimitives _leaf_primitives;
+  RootID _root_id;
+
   Kokkos::View<int *, MemorySpace> _ranges;
   int _num_internal_nodes;
+
+  // Stackless
+#ifdef STACKLESS_ALGORITHM
+#if MORTON_LENGTH == 63
+  int const _morton_code_bit_len = 63;
+#elif MORTON_LENGTH == 10 // for tracing
+  int const _morton_code_bit_len = 10;
+#endif
+#endif
+
+#ifdef STACKLESS_ALGORITHM
+
+  KOKKOS_FUNCTION auto getCodeLength(unsigned long long prefix) const
+  {
+
+#ifdef STACKLESS_ALGORITHM
+#if MORTON_LENGTH == 63
+    // normal logic for any datatype
+    return _morton_code_bit_len - Kokkos::countl_zero(prefix);
+#elif MORTON_LENGTH == 10
+    // the data type is still 64
+    return 63 - Kokkos::countl_zero(prefix);
+#endif
+#endif
+
+    // i.e: x=8 (1000)  ---->     63-60 = 3
+    // return bvh._morton_code_bit_len - __clzll(_root_id);
+  }
+
+  KOKKOS_FUNCTION unsigned long long
+  getCommonPrefix(unsigned long long code1, unsigned long long code2) const
+  {
+    /*
+    * Example:
+
+      00..00110101
+      00..00001110
+
+     (the most significant 1 bit indicates length)
+     actual codes:
+
+     00..00010101
+     00..00000110
+
+      They have longest common prefix: "1" (length=1)
+      the longest prefix is returned with 1 bit at 1th position to indicate
+    length returned code:  "00..00000011"
+    */
+
+    // 1.Align both codes (make the length bits in same position)
+    /*
+    * 00110101  len=5 ----> 00001101  (longer code shifted right)
+      00001110  len=3 ----> 00001110  (unchanged)
+    */
+    int code1_length = getCodeLength(code1);
+    int code2_length = getCodeLength(code2);
+
+    if (code1_length >= code2_length)
+      code1 >>= (code1_length - code2_length);
+    else
+      code2 >>= (code2_length - code1_length);
+
+    // comment assert
+    //assert(code1 & (1ULL << min(code1_length, code2_length)));
+    //assert(code2 & (1ULL << min(code1_length, code2_length)));
+
+    // 2.Compute length of longest common prefix
+
+    // Equal parts when Xored give 0's (The length bit will be zero)
+    /*
+         Xored:
+         000001101  ---> # leading zeros=5
+         000001110  --->
+             |
+             v
+         000000011  ---> # leading zeros=7
+
+    Actual equal bits = 7-5-1 = 1 bit
+
+   Explanation:
+   -----------
+       [00000]'1'101
+       [00000]'1'110
+              |
+              v
+       [00000]'0'011
+                 |
+                 The only zero that indicates an equal part
+   */
+    // The new leading zeros that didn't exist before will indicate the equal
+    // part The longest common prefix = new leading zeros - initial leading
+    // zeros - length bit
+    int common_prefix_length =
+        Kokkos::countl_zero(code1 ^ code2) - Kokkos::countl_zero(code1) - 1;
+
+    // 3. Get longest common prefix
+    /*
+
+    */
+    // We will take any of the 2 codes
+    // Remove length bit
+    // Shift it right to have the needed length
+    // (Get rid of unequal part which is = length of code - common prefixlength
+    // Set the length bit of the obtained code
+    unsigned long long longest_common_prefix = code1;
+    longest_common_prefix &= (~(1ULL << min(code1_length, code2_length)));
+    longest_common_prefix >>=
+        (min(code1_length, code2_length) - common_prefix_length);
+    longest_common_prefix |= (1ULL << common_prefix_length);
+
+    return longest_common_prefix;
+  }
+
+  KOKKOS_FUNCTION unsigned long long
+  getCommonPrefixFromLeaves(unsigned long long code1,
+                            unsigned long long code2) const
+  {
+    // code1 and code2 are morton codes at leaves.
+    // We should set their bits at position: _morton_code_bit_len-1
+    code1 |= (1ULL << _morton_code_bit_len);
+    code2 |= (1ULL << _morton_code_bit_len);
+    return getCommonPrefix(code1, code2);
+  }
+
+  KOKKOS_FUNCTION unsigned long long
+  setMortonCodeLengthBit(unsigned long long code) const
+  {
+    return code | (1ULL << _morton_code_bit_len);
+  }
+
+#endif
 };
 
 template <typename ExecutionSpace, typename Values, typename IndexableGetter,
           typename... PermutationIndicesViewProperties,
           typename LinearOrderingValueType,
           typename... LinearOrderingViewProperties, typename LeafNodes,
-          typename InternalNodes>
+          typename InternalNodes, typename PrefixNodes, typename LeafPrimitives,
+          typename RootID>
 void generateHierarchy(
     ExecutionSpace const &space, Values const &values,
     IndexableGetter const &indexable_getter,
@@ -334,6 +817,7 @@ void generateHierarchy(
     Kokkos::View<LinearOrderingValueType *, LinearOrderingViewProperties...>
         sorted_morton_codes,
     LeafNodes leaf_nodes, InternalNodes internal_nodes,
+    PrefixNodes prefix_nodes, LeafPrimitives leaf_primitives, RootID _root_id,
     typename InternalNodes::value_type::bounding_volume_type &bounds)
 {
   using ConstPermutationIndices =
@@ -344,7 +828,8 @@ void generateHierarchy(
   GenerateHierarchy(space, values, indexable_getter,
                     ConstPermutationIndices(permutation_indices),
                     ConstLinearOrdering(sorted_morton_codes), leaf_nodes,
-                    internal_nodes, bounds);
+                    internal_nodes, prefix_nodes, leaf_primitives, _root_id,
+                    bounds);
 }
 
 } // namespace ArborX::Details::TreeConstruction

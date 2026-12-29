@@ -18,6 +18,16 @@
 
 #include <utility> // std::move
 
+// Macros for tracing and testing
+
+#define STACKLESS_ALGORITHM
+#define MORTON_LENGTH 63
+//#define RUN_SERIAL
+#define EXAMPLE_NEAREST // choose between nearest and spatial in benchmark_bvh_vs_BF
+
+// #define MORTON_LENGTH 10   // for tracing
+// #define TRACE_PRINTING 
+
 namespace ArborX::Details
 {
 
@@ -50,6 +60,15 @@ makeLeafNode(Value value) noexcept
   return {ROPE_SENTINEL, std::move(value)};
 }
 
+//------------------------------------------------
+// Stackless
+template <class BoundingVolume>
+struct PrefixNode
+{
+  using bounding_volume_type = BoundingVolume;
+  unsigned long long left_child = 0, right_child = 0;
+  BoundingVolume bounding_volume;
+};
 } // namespace ArborX::Details
 
 #endif

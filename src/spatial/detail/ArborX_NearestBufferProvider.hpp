@@ -11,6 +11,8 @@
 #ifndef ARBORX_NEAREST_BUFFER_PROVIDER_HPP
 #define ARBORX_NEAREST_BUFFER_PROVIDER_HPP
 
+#include <detail/ArborX_Node.hpp> //#define
+
 #include <detail/ArborX_AccessTraits.hpp>
 #include <kokkos_ext/ArborX_KokkosExtStdAlgorithms.hpp>
 #include <kokkos_ext/ArborX_KokkosExtViewHelpers.hpp>
@@ -25,7 +27,11 @@ struct NearestBufferProvider
 {
   static_assert(Kokkos::is_memory_space_v<MemorySpace>);
 
+  #ifdef STACKLESS_ALGORITHM
+  using PairIndexDistance = Kokkos::pair<unsigned long long, Coordinate>;
+  #else
   using PairIndexDistance = Kokkos::pair<int, Coordinate>;
+  #endif
 
   Kokkos::View<PairIndexDistance *, MemorySpace> _buffer;
   Kokkos::View<int *, MemorySpace> _offset;

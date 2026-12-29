@@ -23,11 +23,27 @@
 
 #include <type_traits>
 
+#include <detail/ArborX_Node.hpp> // #define
+
 namespace ArborX
 {
 namespace Experimental
 {
 
+//Experimental_Stackless
+struct Morton10
+{
+  template <typename Box, typename Geometry>
+  KOKKOS_FUNCTION auto operator()(Box const &scene_bounding_box,
+                                  Geometry const &geometry) const
+  {
+    static_assert(GeometryTraits::is_box_v<Box>);
+    using Details::returnCentroid;
+    auto p = returnCentroid(geometry);
+    Details::translateAndScale(p, p, scene_bounding_box);
+    return Details::morton10(p);
+  }
+};
 struct Morton32
 {
   template <typename Box, typename Geometry>
@@ -76,12 +92,49 @@ projectOntoSpaceFillingCurve(ExecutionSpace const &space, Values const &values,
   static_assert(std::is_same_v<typename LinearOrdering::value_type,
                                decltype(curve(scene_bounding_box, values(0)))>);
 
+  auto print_binary = [](unsigned bin) {
+    char seq[10];
+    int len = 0;
+    auto tmp = bin;
+
+    std::cout << tmp << " ";
+    while (tmp)
+    {
+      seq[len++] = (tmp & 1) ? '1' : '0';
+      tmp /= 2;
+
+      std::cout << tmp << " ";
+    }
+    std::cout << '\n';
+    assert(len <= 10);
+    while (len < 10)
+      seq[len++] = '0';
+
+    for (int i = len - 1; i >= 0; i--)
+      std::cout << seq[i];
+    std::cout << '\n';
+  };
+
+  //bool first = true;
+  //for (int i = 0; i < values.size(); i++)
+  // {
+  //  if (!first)
+  //    assert(i);
+  //  //std::cout << i  << " " << first<<"\n ";
+  //  linear_ordering_indices(i) = curve(scene_bounding_box, values(i));
+  //  //print_binary(linear_ordering_indices(i));
+
+  //   first = false;
+  // }
+     
   Kokkos::parallel_for(
       "ArborX::SpaceFillingCurve::project_onto_space_filling_curve",
       Kokkos::RangePolicy(space, 0, values.size()), KOKKOS_LAMBDA(int i) {
+        // we take a geometry ( triangle) and return long long --> morton64(values(i)). values(i) is a triangle 
         linear_ordering_indices(i) = curve(scene_bounding_box, values(i));
       });
 }
+
 
 template <typename ExecutionSpace, typename Values, typename SpaceFillingCurve,
           typename Box>

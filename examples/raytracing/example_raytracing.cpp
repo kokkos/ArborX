@@ -353,11 +353,13 @@ int main(int argc, char *argv[])
 
     energy_intersects = Kokkos::View<float *, MemorySpace>(
         "Example::energy_intersects", num_boxes);
+
+    float const local_total_energy = total_energy;
     Kokkos::parallel_for(
         "Example::deposit_energy",
         Kokkos::RangePolicy(exec_space, 0, rays_per_box * num_boxes),
         KOKKOS_LAMBDA(int i) {
-          float ray_energy = (total_energy * dx * dy * dz) / rays_per_box;
+          float ray_energy = (local_total_energy * dx * dy * dz) / rays_per_box;
           for (int j = offsets(i); j < offsets(i + 1); ++j)
           {
             auto const &v = values(permutation(j));

@@ -22,6 +22,12 @@
 #endif
 #include <Kokkos_Clamp.hpp>
 
+// Experimental_Stackless
+#include <iostream>
+
+#include <detail/ArborX_Node.hpp> // #define
+
+
 namespace ArborX
 {
 
@@ -287,6 +293,31 @@ KOKKOS_INLINE_FUNCTION unsigned long long expandBitsBy<9>(unsigned long long x)
   return x;
 }
 
+//Experimental_Stackless
+template <typename Point>
+    requires(GeometryTraits::is_point_v<Point>)
+KOKKOS_INLINE_FUNCTION unsigned int morton10(Point const &p)
+{
+    constexpr int DIM = GeometryTraits::dimension_v<Point>;
+
+    //constexpr unsigned N = 1u << (DIM == 1 ? 31 : 32 / DIM);
+    //constexpr unsigned N = 1u << (63 / DIM);
+    constexpr unsigned N = 1u << (10 / DIM);
+    
+
+    using Coordinate = GeometryTraits::coordinate_type_t<Point>;
+    using Float = std::conditional_t<std::is_floating_point_v<Coordinate>,
+                                    Coordinate, float>;
+
+    unsigned int r = 0;
+    for (int d = 0; d < DIM; ++d)
+    {
+    float x = Kokkos::clamp(Float(p[d]) * N, Float(0), Float(N - 1));
+    r += (expandBitsBy<DIM - 1>((unsigned int)x) << (DIM - d - 1));
+    }
+    return r;
+}
+//===========================================
 template <typename Point>
   requires(GeometryTraits::is_point_v<Point>)
 KOKKOS_INLINE_FUNCTION unsigned int morton32(Point const &p)

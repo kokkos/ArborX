@@ -16,3 +16,8 @@ add_executable(ArborX_Benchmark_BruteForceVsBVH.exe
 )
 target_link_libraries(ArborX_Benchmark_BruteForceVsBVH.exe ArborX::ArborX Boost::program_options)
 add_test(NAME ArborX_Benchmark_BruteForceVsBVH COMMAND ArborX_Benchmark_BruteForceVsBVH.exe)
+
+
+##added
+set_source_files_properties( ${EXPLICIT_INSTANTIATION_SOURCE_FILES} PROPERTIES LANGUAGE CUDA)
+#set_source_files_properties( brute_force_vs_bvh.cpp PROPERTIES LANGUAGE CUDA)

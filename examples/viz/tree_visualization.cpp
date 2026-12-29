@@ -99,9 +99,9 @@ void viz(std::string const &prefix, std::string const &infile, int n_neighbors)
   Kokkos::parallel_for(
       "Example::copy_points_to_boxes",
       Kokkos::RangePolicy<ExecutionSpace>(0, points.size()),
-      KOKKOS_LAMBDA(int i) {
-        boxes(i) = {points(i), points(i)};
-      });
+      KOKKOS_LAMBDA(int i) { 
+      boxes(i) = {points(i), points(i)}; 
+  });
 
   ArborX::BoundingVolumeHierarchy bvh{
       ExecutionSpace{}, ArborX::Experimental::attach_indices(boxes)};
@@ -164,7 +164,16 @@ void viz(std::string const &prefix, std::string const &infile, int n_neighbors)
   auto permute = ArborX::Details::computeSpaceFillingCurvePermutation(
       ExecutionSpace{},
       ArborX::Details::PredicateIndexables<decltype(queries)>{queries},
-      ArborX::Experimental::Morton32{}, bvh.bounds());
+
+#if MORTON_LENGTH == 63
+      ArborX::Experimental::Morton64{},
+#elif MORTON_LENGTH == 10
+      ArborX::Experimental::Morton10{},
+#else
+      ArborX::Experimental::Morton32{},  //default
+#endif
+
+      bvh.bounds());
   ArborX::Details::applyPermutation(ExecutionSpace{}, permute, queries);
   performQueries(prefix + "sorted_", suffix);
 }

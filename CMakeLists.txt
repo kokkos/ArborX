@@ -1,16 +1,32 @@
 cmake_minimum_required(VERSION 3.22)
-project(ArborX CXX)
+
+
+#set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+#The variable CMAKE_MSVC_RUNTIME_LIBRARY  has effect only when policy CMP0091 is set to NEW 
+#if(CMAKE_VERSION VERSION_GREATER_EQUAL  3.15)
+#  cmake_policy(SET CMP0091 NEW)
+#endif()
+
+project(ArborX CXX CUDA)
+
+
+
 
 if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.30.0)
   message(STATUS "Setting policy CMP0167 to use FindBoost module")
   cmake_policy(SET CMP0167 NEW)
 endif()
 
+
+
+
 # use gnu standard install directories
 include(GNUInstallDirs)
 
+
 find_package(Kokkos 4.5 REQUIRED CONFIG)
 message(STATUS "Found Kokkos: ${Kokkos_DIR} (version \"${Kokkos_VERSION}\")")
+
 
 # We use minimum compiler versions from Kokkos, with the exception for NVCC (>= 11.5)
 if(Kokkos_CXX_COMPILER_ID STREQUAL "NVIDIA" AND Kokkos_CXX_COMPILER_VERSION VERSION_LESS 11.5.0)
@@ -18,6 +34,35 @@ if(Kokkos_CXX_COMPILER_ID STREQUAL "NVIDIA" AND Kokkos_CXX_COMPILER_VERSION VERS
 endif()
 
 add_library(ArborX INTERFACE)
+
+if(MSVC)
+    # to avoid compilation warning: LINK : warning LNK4098: defaultlib 'LIBCMT' conflicts with use of other libs
+    # Maybe: variable CMAKE_MSVC_RUNTIME_LIBRARY doesnt set this property for interface targets, so we explicitly set it
+    #set_property(TARGET ArborX PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+
+    #NO this is exception handling!
+    target_compile_options(ArborX INTERFACE   $<$<COMPILE_LANGUAGE:CXX>:/EHsc>)
+    target_compile_options(ArborX INTERFACE  $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/EHsc>)
+
+    # to avoid compilation warning:  C4068: unknown pragma 'GCC'
+    target_compile_options(ArborX INTERFACE   $<$<COMPILE_LANGUAGE:CXX>:/wd4068>)
+    target_compile_options(ArborX INTERFACE  $<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/wd4068>)
+endif()
+
+
+
+#get_target_property(runtime ArborX   MSVC_RUNTIME_LIBRARY)
+#message(STATUS "**************************Runtime: ${runtime}")
+
+
+
+#USELESSSSS
+#Kokkos::kokkos is an imported target. Setting its property in your project does not recompile the Kokkos library.
+#If Kokkos was already compiled with /MT, changing the imported target's property cannot change the runtime embedded in its existing .lib files.
+#set_property(TARGET Kokkos::kokkos PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+#get_target_property(runtime Kokkos::kokkos MSVC_RUNTIME_LIBRARY)
+#message(STATUS "**************************Runtime kokkos: ${runtime}")
+
 target_link_libraries(ArborX INTERFACE Kokkos::kokkos)
 set_target_properties(ArborX PROPERTIES INTERFACE_COMPILE_FEATURES cxx_std_20)
 # As all executables using ArborX depend on it, depending on ArborX_record_hash allows
@@ -211,12 +256,78 @@ if(ARBORX_ENABLE_HEADER_SELF_CONTAINMENT_TESTS)
     endforeach()
   endforeach()
 endif()
+
+
+
+
+
+
+
+
+
+#----------------------------------------------------------------------------------------
+function(mark_cpp_src_files_as_cuda dir)
+
+    #return()
+    message("INSIDE DIRECTORY:  ${dir}")
+    get_property(subdirs DIRECTORY "${dir}" PROPERTY SUBDIRECTORIES)
+
+    # loop into folders
+    foreach(sub IN LISTS subdirs)
+        message("INSIDE folder:  ${sub}")
+
+        # get all cpp files
+        file(GLOB MY_SOURCES "${sub}/*.cpp")
+        foreach(SOURCE_FILE IN LISTS MY_SOURCES)
+            message("Set Source file: ${SOURCE_FILE}")
+            set_source_files_properties(
+                ${SOURCE_FILE} 
+                 DIRECTORY "${sub}"
+                PROPERTIES LANGUAGE CUDA   
+            )
+        endforeach()
+    endforeach()
+endfunction()
+#-----------------------------------------------------------------------------------
+
+
+
+
+
+
 if(ARBORX_ENABLE_TESTS)
   add_subdirectory(test)
+  #added
+  mark_cpp_src_files_as_cuda("${CMAKE_CURRENT_SOURCE_DIR}/test")
 endif()
 if(ARBORX_ENABLE_EXAMPLES)
   add_subdirectory(examples)
+  mark_cpp_src_files_as_cuda("${CMAKE_CURRENT_SOURCE_DIR}/examples")
 endif()
 if(ARBORX_ENABLE_BENCHMARKS)
   add_subdirectory(benchmarks)
+  mark_cpp_src_files_as_cuda("${CMAKE_CURRENT_SOURCE_DIR}/benchmarks")
 endif()
+
+
+
+#message("curent source dir: ${CMAKE_CURRENT_SOURCE_DIR} ***")
+##curent source dir: D:/ArborX ***
+
+
+
+#set_source_files_properties( D:/ArborX/benchmarks/brute_force_vs_bvh/brute_force_vs_bvh.cpp      PROPERTIES LANGUAGE CXX )
+
+#set_source_files_properties( D:/ArborX/benchmarks/brute_force_vs_bvh/brute_force_vs_bvh.cpp
+#                  DIRECTORY  "D:/ArborX/benchmarks/brute_force_vs_bvh"  PROPERTIES LANGUAGE CUDA )
+
+#get_source_file_property(var1 D:/ArborX/benchmarks/brute_force_vs_bvh/brute_force_vs_bvh.cpp  LANGUAGE)
+#get_source_file_property(var2 D:/ArborX/benchmarks/brute_force_vs_bvh/brute_force_vs_bvh.cpp  
+#                             DIRECTORY  "D:/ArborX/benchmarks/brute_force_vs_bvh"  LANGUAGE )
+
+#message("SET?:  ${var1}")
+#message("SET?:  ${var2}")
+
+#call function from that current source dir
+#mark_cpp_src_files_as_cuda(${CMAKE_CURRENT_SOURCE_DIR})
+#mark_cpp_src_files_as_cuda("${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/brute_force_vs_bvh")

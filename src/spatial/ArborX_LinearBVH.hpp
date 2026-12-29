@@ -18,8 +18,9 @@
 #include <detail/ArborX_AttachIndices.hpp>
 #include <detail/ArborX_Callbacks.hpp>
 #include <detail/ArborX_CrsGraphWrapperImpl.hpp>
+#include <detail/ArborX_HappyTreeFriends.hpp>
 #include <detail/ArborX_IndexableGetter.hpp>
-#include <detail/ArborX_Node.hpp>
+#include <detail/ArborX_Node.hpp> //#define
 #include <detail/ArborX_PairValueIndex.hpp>
 #include <detail/ArborX_PermutedData.hpp>
 #include <detail/ArborX_PredicateHelpers.hpp>
@@ -32,6 +33,7 @@
 
 #include <Kokkos_Core.hpp>
 #include <Kokkos_Profiling_ScopedRegion.hpp>
+#include <Kokkos_UnorderedMap.hpp>
 
 namespace ArborX
 {
@@ -63,10 +65,52 @@ public:
   using bounding_volume_type = BoundingVolume;
   using value_type = Value;
 
+  // Added
+  using morton_code_type = unsigned long long;
+
+  // morton_code_type _root_id;
+  Kokkos::View<morton_code_type, MemorySpace> _root_id;
+  /*
+  *   using leaf_node_type = Details::LeafNode<value_type>;
+  using internal_node_type = Details::InternalNode<bounding_volume_type>;
+
+  */
+
+#ifdef STACKLESS_ALGORITHM
+#if MORTON_LENGTH == 63
+  int const _morton_code_bit_len = 63;
+#elif MORTON_LENGTH == 10
+  int const _morton_code_bit_len = 10;
+#endif
+#endif
+
+  // the extra bit for length information
+
+  size_type _size{0};
+  using prefix_node_type = Details::PrefixNode<bounding_volume_type>;
+  Kokkos::UnorderedMap<unsigned long long, prefix_node_type, MemorySpace>
+      _prefix_nodes;
+  // BUG
+  // using leaf_node_type = Details::LeafNode<value_type>;
+  // using idx_type = std::decay_t<std::invoke_result_t<IndexableGetter,
+  // Value>>; using idx_type = Value;
+  Kokkos::UnorderedMap<unsigned long long, value_type, MemorySpace>
+      _leaf_primitives;
+  //-------------------------------------------------------
+
   BoundingVolumeHierarchy() = default; // build an empty tree
 
+  // constructor declaration (Defined outside)
   template <typename ExecutionSpace, typename Values,
-            typename SpaceFillingCurve = Experimental::Morton64>
+
+#if MORTON_LENGTH == 63
+            typename SpaceFillingCurve = Experimental::Morton64
+#elif MORTON_LENGTH == 10
+            typename SpaceFillingCurve = Experimental::Morton10
+#else
+            typename SpaceFillingCurve = Experimental::Morton64
+#endif
+            >
   BoundingVolumeHierarchy(
       ExecutionSpace const &space, Values const &values,
       IndexableGetter const &indexable_getter = IndexableGetter(),
@@ -81,12 +125,16 @@ public:
   KOKKOS_FUNCTION
   bounding_volume_type bounds() const noexcept { return _bounds; }
 
+  // 1st fn query()
   template <typename ExecutionSpace, typename Predicates, typename Callback>
   void query(ExecutionSpace const &space, Predicates const &predicates,
              Callback const &callback,
              Experimental::TraversalPolicy const &policy =
                  Experimental::TraversalPolicy()) const;
 
+  // HERE!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+  // 2nd fn query()
   template <typename ExecutionSpace, typename UserPredicates,
             typename CallbackOrView, typename View, typename... Args>
     requires(Kokkos::is_view_v<std::decay_t<View>>)
@@ -109,6 +157,7 @@ public:
         std::forward<View>(view), std::forward<Args>(args)...);
   }
 
+  // 3rd fn query()
   template <typename Predicate, typename Callback>
   KOKKOS_FUNCTION void query(Experimental::PerThread,
                              Predicate const &predicate,
@@ -134,13 +183,14 @@ private:
   using leaf_node_type = Details::LeafNode<value_type>;
   using internal_node_type = Details::InternalNode<bounding_volume_type>;
 
-  size_type _size{0};
+  // size_type _size{0};
   bounding_volume_type _bounds;
   Kokkos::View<leaf_node_type *, MemorySpace> _leaf_nodes;
   Kokkos::View<internal_node_type *, MemorySpace> _internal_nodes;
   IndexableGetter _indexable_getter;
 };
 
+// Deduction Guides
 template <typename ExecutionSpace, typename Values>
 KOKKOS_DEDUCTION_GUIDE BoundingVolumeHierarchy(ExecutionSpace, Values)
     -> BoundingVolumeHierarchy<
@@ -154,6 +204,7 @@ KOKKOS_DEDUCTION_GUIDE BoundingVolumeHierarchy(ExecutionSpace, Values,
         typename Details::AccessValues<Values>::memory_space,
         typename Details::AccessValues<Values>::value_type, IndexableGetter>;
 
+// Alias Template
 template <typename MemorySpace, typename Value,
           typename IndexableGetter = Experimental::DefaultIndexableGetter,
           typename BoundingVolume = Box<
@@ -164,6 +215,9 @@ template <typename MemorySpace, typename Value,
 using BVH = BoundingVolumeHierarchy<MemorySpace, Value, IndexableGetter,
                                     BoundingVolume>;
 
+// HERE!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
+// BoundingVolumeHierarchy Constructor
 template <typename MemorySpace, typename Value, typename IndexableGetter,
           typename BoundingVolume>
 template <typename ExecutionSpace, typename UserValues,
@@ -174,12 +228,21 @@ BoundingVolumeHierarchy<MemorySpace, Value, IndexableGetter, BoundingVolume>::
                             IndexableGetter const &indexable_getter,
                             SpaceFillingCurve const &curve)
     : _size(AccessTraits<UserValues>::size(user_values))
+
     , _leaf_nodes(Kokkos::view_alloc(space, Kokkos::WithoutInitializing,
                                      "ArborX::BVH::leaf_nodes"),
                   _size)
     , _internal_nodes(Kokkos::view_alloc(space, Kokkos::WithoutInitializing,
                                          "ArborX::BVH::internal_nodes"),
                       _size > 1 ? _size - 1 : 0)
+
+    , _prefix_nodes(_size > 1 ? _size - 1 : 0)
+    , _leaf_primitives(_size)
+
+    , _root_id(Kokkos::view_alloc(space, Kokkos::WithoutInitializing,
+                                  "ArborX::BVH::root_id"),
+               0)
+
     , _indexable_getter(indexable_getter)
 {
   static_assert(Details::KokkosExt::is_accessible_from<MemorySpace,
@@ -195,7 +258,6 @@ BoundingVolumeHierarchy<MemorySpace, Value, IndexableGetter, BoundingVolume>::
       "Values must be accessible from the execution space");
 
   constexpr int DIM = GeometryTraits::dimension_v<BoundingVolume>;
-
   Details::check_valid_space_filling_curve<DIM>(curve);
 
   Kokkos::Profiling::ScopedRegion guard("ArborX::BVH::BVH");
@@ -216,15 +278,14 @@ BoundingVolumeHierarchy<MemorySpace, Value, IndexableGetter, BoundingVolume>::
 
   Kokkos::Profiling::pushRegion(
       "ArborX::BVH::BVH::calculate_scene_bounding_box");
-
   // determine the bounding box of the scene
   Box<DIM, typename GeometryTraits::coordinate_type_t<BoundingVolume>>
       scene_bounding_box{};
   Details::TreeConstruction::calculateBoundingBoxOfTheScene(space, indexables,
                                                             scene_bounding_box);
   Kokkos::Profiling::popRegion();
-  Kokkos::Profiling::pushRegion("ArborX::BVH::BVH::compute_linear_ordering");
 
+  Kokkos::Profiling::pushRegion("ArborX::BVH::BVH::compute_linear_ordering");
   // Map indexables from multidimensional domain to one-dimensional interval
   using Details::returnCentroid;
   using LinearOrderingValueType = std::invoke_result_t<
@@ -234,27 +295,44 @@ BoundingVolumeHierarchy<MemorySpace, Value, IndexableGetter, BoundingVolume>::
       Kokkos::view_alloc(space, Kokkos::WithoutInitializing,
                          "ArborX::BVH::BVH::linear_ordering"),
       size());
+
+  // Note: morton code length shoud be at most = _morton_code_bit_len(the
+  // extra bit is for length information)
   Details::projectOntoSpaceFillingCurve(
       space, indexables, curve, scene_bounding_box, linear_ordering_indices);
-
   Kokkos::Profiling::popRegion();
-  Kokkos::Profiling::pushRegion("ArborX::BVH::BVH::sort_linearized_order");
 
+  Kokkos::Profiling::pushRegion("ArborX::BVH::BVH::sort_linearized_order");
   // Compute the ordering of the indexables along the space-filling curve
   auto permutation_indices =
       Details::sortObjects(space, linear_ordering_indices);
-
   Kokkos::Profiling::popRegion();
+
+  /* struct Entry
+    {
+        unsigned long long key;
+        int value;
+    };
+
+    Kokkos::View<Entry*> overflow("overflow", N);
+    Kokkos::View<int> count("overflow_count");
+  */
   Kokkos::Profiling::pushRegion("ArborX::BVH::BVH::generate_hierarchy");
 
   // Generate bounding volume hierarchy
   Details::TreeConstruction::generateHierarchy(
       space, values, _indexable_getter, permutation_indices,
-      linear_ordering_indices, _leaf_nodes, _internal_nodes, _bounds);
+      linear_ordering_indices,
 
+      _leaf_nodes, _internal_nodes,
+
+      _prefix_nodes, _leaf_primitives, _root_id, _bounds);
   Kokkos::Profiling::popRegion();
 }
 
+// ==========================================================================================
+
+// 4th query fn (defined outside class)
 template <typename MemorySpace, typename Value, typename IndexableGetter,
           typename BoundingVolume>
 template <typename ExecutionSpace, typename UserPredicates, typename Callback>
@@ -296,7 +374,16 @@ void BoundingVolumeHierarchy<
 
     auto permute = Details::computeSpaceFillingCurvePermutation(
         space, Details::PredicateIndexables<Predicates>{predicates},
-        Experimental::Morton32{}, scene_bounding_box);
+
+#if MORTON_LENGTH == 63
+        Experimental::Morton64{},
+#elif MORTON_LENGTH == 10
+        Experimental::Morton10{},
+#else
+        Experimental::Morton64{},
+#endif
+
+        scene_bounding_box);
 
     Kokkos::Profiling::popRegion();
 
