@@ -201,6 +201,9 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(intersects_triangle_box, Coordinate,
                                                             {{.1, .9, .1}},
                                                             {{.9, .1, .1}}},
                             unit_box));
+  BOOST_TEST(sym_intersects(
+      ArborX::Triangle<3, Coordinate>{{{0, 10, 0}}, {{0, 10, 1}}, {{0, 0, 0}}},
+      Box{{{-1, -1, -1}}, {{1, 1, 1}}}));
 }
 
 BOOST_AUTO_TEST_CASE_TEMPLATE(intersects_point_tetrahedron, Coordinate,
