@@ -86,10 +86,10 @@ struct BruteForceImpl
     ARBORX_ASSERT(predicates_per_team > 0);
     ARBORX_ASSERT(indexables_per_team > 0);
 
-    int const n_indexable_tiles =
-        std::ceil((float)n_indexables / indexables_per_team);
-    int const n_predicate_tiles =
-        std::ceil((float)n_predicates / predicates_per_team);
+    int const n_indexable_tiles = n_indexables / indexables_per_team +
+                                  (n_indexables % indexables_per_team != 0);
+    int const n_predicate_tiles = n_predicates / predicates_per_team +
+                                  (n_predicates % predicates_per_team != 0);
     int const n_teams = n_indexable_tiles * n_predicate_tiles;
 
     int scratch_size = ScratchPredicateType::shmem_size(predicates_per_team) +
