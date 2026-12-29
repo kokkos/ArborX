@@ -275,8 +275,8 @@ struct intersects<BoxTag, TriangleTag, Box, Triangle>
     {
       auto radius = extents[0] * Kokkos::abs(vector_bc[2]) +
                     extents[2] * Kokkos::abs(vector_bc[0]);
-      auto ybc_0 = a[1] * vector_bc[2] - a[2] * vector_bc[0];
-      auto ybc_1 = b[1] * vector_bc[2] - b[2] * vector_bc[0];
+      auto ybc_0 = a[0] * vector_bc[2] - a[2] * vector_bc[0];
+      auto ybc_1 = b[0] * vector_bc[2] - b[2] * vector_bc[0];
       if (Kokkos::fmin(ybc_0, ybc_1) > radius ||
           Kokkos::fmax(ybc_0, ybc_1) < -radius)
         return false;
