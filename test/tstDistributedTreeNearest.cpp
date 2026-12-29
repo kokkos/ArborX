@@ -347,6 +347,40 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(unique_leaf_on_rank_0_nearest, DeviceType,
       make_reference_solution<PairIndexRank>({{0, 0}}, {0, 1}));
 }
 
+BOOST_AUTO_TEST_CASE_TEMPLATE(zero_predicates_on_one_rank_nearest, DeviceType,
+                              ARBORX_DEVICE_TYPES)
+{
+  using ExecutionSpace = typename DeviceType::execution_space;
+  using Point = ArborX::Point<2>;
+
+  MPI_Comm comm = MPI_COMM_WORLD;
+  int comm_size;
+  MPI_Comm_size(comm, &comm_size);
+  if (comm_size < 2)
+    return;
+
+  int comm_rank;
+  MPI_Comm_rank(comm, &comm_rank);
+
+  auto const tree = makeDistributedTree<DeviceType, Point>(
+      comm, ExecutionSpace{}, {{static_cast<float>(comm_rank), 0.f}});
+
+  // Rank 1 must process rank 0's query even though it has no local predicates.
+  if (comm_rank == 0)
+  {
+    ARBORX_TEST_QUERY_TREE(
+        ExecutionSpace{}, tree,
+        (makeNearestQueries<DeviceType, Point>({{{1.f, 0.f}, 1}})),
+        make_reference_solution<PairIndexRank>({{0, 1}}, {0, 1}));
+  }
+  else
+  {
+    ARBORX_TEST_QUERY_TREE(ExecutionSpace{}, tree,
+                           (makeNearestQueries<DeviceType, Point>({})),
+                           make_reference_solution<PairIndexRank>({}, {0}));
+  }
+}
+
 BOOST_AUTO_TEST_CASE_TEMPLATE(zero_neighbors_nearest, DeviceType,
                               ARBORX_DEVICE_TYPES)
 {

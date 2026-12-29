@@ -52,10 +52,7 @@ void DistributedTreeImpl::phaseI(ExecutionSpace const &space, Tree const &tree,
 
   auto const n_predicates = predicates.size();
   if (n_predicates == 0)
-  {
     KokkosExt::reallocWithoutInitializing(space, farthest_distances, 0);
-    return;
-  }
 
   auto comm = tree.getComm();
 
@@ -68,6 +65,7 @@ void DistributedTreeImpl::phaseI(ExecutionSpace const &space, Tree const &tree,
 
   // Accumulate total leave count in the local trees until it reaches k which
   // is the number of neighbors queried for
+  if (n_predicates > 0)
   {
     auto const &rank_sizes = tree._rank_sizes;
     Kokkos::View<int *, MemorySpace> new_offset(
@@ -102,7 +100,8 @@ void DistributedTreeImpl::phaseI(ExecutionSpace const &space, Tree const &tree,
   using BottomTree = std::decay_t<decltype(bottom_tree)>;
   using Coordinate = typename Distances::value_type;
 
-  // Gather distances from every identified rank
+  // Gather distances from every identified rank. Ranks without local
+  // predicates still participate and may receive queries from other ranks.
   Kokkos::View<Coordinate *, MemorySpace> distances(prefix + "::distances", 0);
   forwardQueriesAndCommunicateResults(
       comm, space, bottom_tree, predicates,
