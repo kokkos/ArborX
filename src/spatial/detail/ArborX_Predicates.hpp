@@ -244,6 +244,35 @@ KOKKOS_INLINE_FUNCTION constexpr auto attach(Predicate &&pred, Data &&data)
 
 namespace Details
 {
+template <typename Predicate>
+struct IsNearestPredicate : std::false_type
+{};
+template <typename Geometry>
+struct IsNearestPredicate<Nearest<Geometry>> : std::true_type
+{};
+template <typename Predicate, typename Data>
+struct IsNearestPredicate<PredicateWithAttachment<Predicate, Data>>
+    : IsNearestPredicate<Predicate>
+{};
+template <typename Predicate>
+inline constexpr bool is_nearest_predicate_v =
+    IsNearestPredicate<std::remove_cvref_t<Predicate>>::value;
+
+template <typename Geometry1, typename Geometry2, typename Coordinate>
+concept HasMatchingDistanceSquared =
+    HasDistanceSquared<Geometry1, Geometry2> &&
+    std::same_as<decltype(distanceSquared(std::declval<Geometry1 const &>(),
+                                          std::declval<Geometry2 const &>())),
+                 Coordinate>;
+
+template <typename Predicate, typename Coordinate, typename... Geometries>
+concept CanUseDistanceSquared =
+    is_nearest_predicate_v<Predicate> &&
+    (HasMatchingDistanceSquared<std::remove_cvref_t<decltype(getGeometry(
+                                    std::declval<Predicate const &>()))>,
+                                std::remove_cvref_t<Geometries>, Coordinate> &&
+     ...);
+
 template <typename Predicates>
 struct PredicateIndexables
 {

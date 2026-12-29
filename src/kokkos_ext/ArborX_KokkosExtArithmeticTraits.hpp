@@ -29,6 +29,9 @@ using finite_min = Kokkos::Experimental::finite_min<T>;
 template <class T>
 using epsilon = Kokkos::Experimental::epsilon<T>;
 
+template <class T>
+using norm_min = Kokkos::Experimental::norm_min<T>;
+
 } // namespace ArborX::Details::KokkosExt::ArithmeticTraits
 
 #endif

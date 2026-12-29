@@ -86,7 +86,7 @@ struct intersects<SphereTag, BoxTag, Sphere, Box>
   KOKKOS_FUNCTION static constexpr bool apply(Sphere const &sphere,
                                               Box const &box)
   {
-    return ::ArborX::distance(sphere.centroid(), box) <= sphere.radius();
+    return Details::distanceLessEqual(sphere.centroid(), box, sphere.radius());
   }
 };
 
@@ -97,8 +97,8 @@ struct intersects<SphereTag, SphereTag, Sphere1, Sphere2>
   KOKKOS_FUNCTION static constexpr bool apply(Sphere1 const &sphere1,
                                               Sphere2 const &sphere2)
   {
-    return ::ArborX::distance(sphere1.centroid(), sphere2.centroid()) <=
-           sphere1.radius() + sphere2.radius();
+    return Details::distanceLessEqual(sphere1.centroid(), sphere2.centroid(),
+                                      sphere1.radius() + sphere2.radius());
   }
 };
 
@@ -109,7 +109,8 @@ struct intersects<SphereTag, PointTag, Sphere, Point>
   KOKKOS_FUNCTION static constexpr bool apply(Sphere const &sphere,
                                               Point const &point)
   {
-    return ::ArborX::distance(sphere.centroid(), point) <= sphere.radius();
+    return Details::distanceLessEqual(sphere.centroid(), point,
+                                      sphere.radius());
   }
 };
 
@@ -120,7 +121,8 @@ struct intersects<SphereTag, TriangleTag, Sphere, Triangle>
   KOKKOS_FUNCTION static constexpr bool apply(Sphere const &sphere,
                                               Triangle const &triangle)
   {
-    return ::ArborX::distance(sphere.centroid(), triangle) <= sphere.radius();
+    return Details::distanceLessEqual(sphere.centroid(), triangle,
+                                      sphere.radius());
   }
 };
 

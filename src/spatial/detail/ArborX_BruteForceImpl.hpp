@@ -197,16 +197,25 @@ struct BruteForceImpl
               heap(UnmanagedStaticVector<PairIndexDistance>(buffer.data(),
                                                             buffer.size()));
 
+          auto const compute_distance = [&predicate](auto const &indexable) {
+            if constexpr (CanUseDistanceSquared<decltype(predicate), Coordinate,
+                                                decltype(indexable)>)
+              return Details::distanceSquared(getGeometry(predicate),
+                                              indexable);
+            else
+              return predicate.distance(indexable);
+          };
+
           int j = 0;
           for (; j < n_indexables && j < k; ++j)
           {
-            auto const distance = predicate.distance(indexables(j));
+            auto const distance = compute_distance(indexables(j));
             heap.push(Kokkos::make_pair(j, distance));
           }
           auto radius = heap.top().second;
           for (; j < n_indexables; ++j)
           {
-            auto const distance = predicate.distance(indexables(j));
+            auto const distance = compute_distance(indexables(j));
             if (distance < radius)
             {
               heap.popPush(Kokkos::make_pair(j, distance));

@@ -11,6 +11,7 @@
 
 #include <ArborX_Box.hpp>
 #include <ArborX_Ellipsoid.hpp>
+#include <ArborX_Ray.hpp>
 #include <ArborX_Segment.hpp>
 #include <ArborX_Sphere.hpp>
 #include <ArborX_Tetrahedron.hpp>
@@ -18,6 +19,9 @@
 #include <algorithms/ArborX_Distance.hpp>
 
 #include <boost/test/unit_test.hpp>
+
+#include <cmath>
+#include <limits>
 
 using CoordinatesList = std::tuple<float, double>;
 
@@ -291,4 +295,110 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(distance_sphere_sphere, Coordinate,
   BOOST_TEST(sym_distance(Sphere{{0, 0}, 1}, Sphere{{2, 2}, 5}) == 0);
   BOOST_TEST(sym_distance(Sphere{{-1, -1}, 0.5}, Sphere{{1, -1}, 0.5}) == 1.0);
   BOOST_TEST(sym_distance(Sphere{{-1, 1}, 1}, Sphere{{2, -3}, 1}) == 3);
+}
+
+BOOST_AUTO_TEST_CASE_TEMPLATE(distance_squared_and_less_equal, Coordinate,
+                              CoordinatesList)
+{
+  using Point = ArborX::Point<3, Coordinate>;
+  using Box = ArborX::Box<3, Coordinate>;
+  using Sphere = ArborX::Sphere<3, Coordinate>;
+  using Triangle = ArborX::Triangle<3, Coordinate>;
+  using Segment = ArborX::Experimental::Segment<3, Coordinate>;
+  using Tetrahedron =
+      ArborX::ExperimentalHyperGeometry::Tetrahedron<Coordinate>;
+  using Ray = ArborX::Experimental::Ray<Coordinate>;
+
+  static_assert(ArborX::Details::HasDistanceSquared<Point, Point>);
+  static_assert(ArborX::Details::HasDistanceSquared<Point, Box>);
+  static_assert(ArborX::Details::HasDistanceSquared<Box, Point>);
+  static_assert(ArborX::Details::HasDistanceSquared<Point, Triangle>);
+  static_assert(ArborX::Details::HasDistanceSquared<Triangle, Point>);
+  static_assert(ArborX::Details::HasDistanceSquared<Point, Segment>);
+  static_assert(ArborX::Details::HasDistanceSquared<Segment, Point>);
+  static_assert(ArborX::Details::HasDistanceSquared<Point, Tetrahedron>);
+  static_assert(ArborX::Details::HasDistanceSquared<Tetrahedron, Point>);
+  static_assert(ArborX::Details::HasDistanceSquared<Box, Box>);
+  static_assert(!ArborX::Details::HasDistanceSquared<Point, Sphere>);
+  static_assert(!ArborX::Details::HasDistanceSquared<Sphere, Box>);
+  static_assert(!ArborX::Details::HasDistanceSquared<Sphere, Sphere>);
+  static_assert(!ArborX::Details::HasDistanceSquared<Ray, Box>);
+
+  BOOST_TEST(ArborX::Details::distanceSquared(Point{1, 2, 3}, Point{1, 1, 1}) ==
+             static_cast<Coordinate>(5));
+  constexpr Box unit_box{{{0, 0, 0}}, {{1, 1, 1}}};
+  BOOST_TEST(ArborX::Details::distanceSquared(Point{-1, 2, 2}, unit_box) ==
+             static_cast<Coordinate>(3));
+  BOOST_TEST(ArborX::Details::distanceSquared(unit_box, Point{-1, 2, 2}) ==
+             static_cast<Coordinate>(3));
+  BOOST_TEST(ArborX::Details::distanceSquared(unit_box,
+                                              Box{{{5, 0, 7}}, {{6, 1, 8}}}) ==
+             static_cast<Coordinate>(52));
+
+  constexpr Point origin{0, 0, 0};
+  // Exact boundary cases where (Coordinate)sqrt(k) * (Coordinate)sqrt(k) < k
+  // (e.g. k = 3, 6, 12, 48 in double; k = 2, 7 in float).
+  struct Case
+  {
+    Point p;
+    Coordinate exact_d_sq;
+  };
+  Case const cases[] = {
+      {Point{1, 1, 0}, static_cast<Coordinate>(2)},
+      {Point{1, 1, 1}, static_cast<Coordinate>(3)},
+      {Point{2, 1, 0}, static_cast<Coordinate>(5)},
+      {Point{2, 1, 1}, static_cast<Coordinate>(6)},
+      {Point{2, 2, 2}, static_cast<Coordinate>(12)},
+      {Point{4, 4, 4}, static_cast<Coordinate>(48)},
+  };
+  for (auto const &c : cases)
+  {
+    Coordinate const r = std::sqrt(c.exact_d_sq);
+    for (Coordinate const rad :
+         {std::nextafter(r, static_cast<Coordinate>(0)), r,
+          std::nextafter(r, std::numeric_limits<Coordinate>::infinity())})
+    {
+      bool const ref = ArborX::distance(origin, c.p) <= rad;
+      BOOST_TEST(ArborX::Details::distanceLessEqual(origin, c.p, rad) == ref);
+    }
+  }
+
+  // Negative, zero, overflowing r^2, infinite, subnormal r^2, and NaN cases.
+  constexpr auto inf = std::numeric_limits<Coordinate>::infinity();
+  constexpr auto nan = std::numeric_limits<Coordinate>::quiet_NaN();
+  constexpr auto fmax = std::numeric_limits<Coordinate>::max();
+  constexpr auto denorm_min = std::numeric_limits<Coordinate>::denorm_min();
+
+  BOOST_TEST(!ArborX::Details::distanceLessEqual(origin, origin,
+                                                 static_cast<Coordinate>(-1)));
+  BOOST_TEST(ArborX::Details::distanceLessEqual(origin, origin,
+                                                static_cast<Coordinate>(-0.0)));
+  BOOST_TEST(ArborX::Details::distanceLessEqual(origin, origin,
+                                                static_cast<Coordinate>(0)));
+  BOOST_TEST(!ArborX::Details::distanceLessEqual(origin, origin, nan));
+  BOOST_TEST(!ArborX::Details::distanceLessEqual(Point{nan, 0, 0}, origin,
+                                                 static_cast<Coordinate>(1)));
+  BOOST_TEST(
+      !ArborX::Details::distanceLessEqual(Point{nan, 0, 0}, origin, inf));
+
+  // Finite r whose square overflows to +inf must still reject empty boxes and
+  // points whose squared distance overflows to +inf.
+  Coordinate const huge_r = std::sqrt(fmax) * static_cast<Coordinate>(2);
+  BOOST_TEST(
+      ArborX::Details::distanceLessEqual(origin, Point{1, 0, 0}, huge_r));
+  BOOST_TEST(!ArborX::Details::distanceLessEqual(origin, Box{}, huge_r));
+  BOOST_TEST(
+      !ArborX::Details::distanceLessEqual(origin, Point{fmax, 0, 0}, huge_r));
+  BOOST_TEST(ArborX::Details::distanceLessEqual(origin, Box{}, inf));
+
+  // Subnormal r^2: r just above sqrt(denorm_min / 2) squares to denorm_min,
+  // while sqrt(denorm_min) > r.
+  Coordinate const r_sub =
+      std::nextafter(std::sqrt(denorm_min / static_cast<Coordinate>(2)),
+                     static_cast<Coordinate>(1));
+  Coordinate const x_sub = std::sqrt(denorm_min);
+  Point const p_sub{x_sub, 0, 0};
+  BOOST_TEST(ArborX::Details::distanceLessEqual(origin, p_sub, r_sub) ==
+             (ArborX::distance(origin, p_sub) <= r_sub));
+  BOOST_TEST(ArborX::Details::distanceLessEqual(origin, origin, r_sub));
 }

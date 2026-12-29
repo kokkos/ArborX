@@ -19,6 +19,9 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <cmath>
+#include <limits>
+
 using CoordinatesList = std::tuple<float, double>;
 
 template <typename Geometry1, typename Geometry2>
@@ -111,6 +114,24 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(intersects_sphere_point, Coordinate,
   BOOST_TEST(sym_intersects(sphere, Point{-1., 0., 0.}));
   BOOST_TEST(sym_intersects(sphere, Point{-0.6, -0.8, 0.}));
   BOOST_TEST(!sym_intersects(sphere, Point{-0.7, -0.8, 0.}));
+
+  // Boundary where r = sqrt(3) has r * r < 3 in double precision
+  Coordinate const r_sqrt3 = std::sqrt(static_cast<Coordinate>(3));
+  BOOST_TEST(sym_intersects(Sphere{{{0, 0, 0}}, r_sqrt3}, Point{1, 1, 1}));
+  BOOST_TEST(!sym_intersects(
+      Sphere{{{0, 0, 0}}, std::nextafter(r_sqrt3, static_cast<Coordinate>(0))},
+      Point{1, 1, 1}));
+
+  // Negative, zero, overflowing r^2, infinite, and NaN radii
+  constexpr auto inf = std::numeric_limits<Coordinate>::infinity();
+  constexpr auto nan = std::numeric_limits<Coordinate>::quiet_NaN();
+  constexpr auto fmax = std::numeric_limits<Coordinate>::max();
+  BOOST_TEST(!sym_intersects(Sphere{{{0, 0, 0}}, -1}, Point{0, 0, 0}));
+  BOOST_TEST(sym_intersects(Sphere{{{0, 0, 0}}, 0}, Point{0, 0, 0}));
+  BOOST_TEST(!sym_intersects(Sphere{{{0, 0, 0}}, nan}, Point{0, 0, 0}));
+  BOOST_TEST(!sym_intersects(Sphere{{{0, 0, 0}}, fmax}, Point{fmax, 0, 0}));
+  BOOST_TEST(sym_intersects(Sphere{{{0, 0, 0}}, inf}, Point{fmax, 0, 0}));
+  BOOST_TEST(!sym_intersects(Sphere{{{0, 0, 0}}, inf}, Point{nan, 0, 0}));
 }
 
 BOOST_AUTO_TEST_CASE_TEMPLATE(intersects_sphere_box, Coordinate,
@@ -122,6 +143,14 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(intersects_sphere_box, Coordinate,
   constexpr Sphere sphere{{{0., 0., 0.}}, 1.};
   BOOST_TEST(sym_intersects(sphere, Box{{{0., 0., 0.}}, {{1., 1., 1.}}}));
   BOOST_TEST(!sym_intersects(sphere, Box{{{1., 2., 3.}}, {{4., 5., 6.}}}));
+
+  Coordinate const r_sqrt3 = std::sqrt(static_cast<Coordinate>(3));
+  BOOST_TEST(sym_intersects(Sphere{{{0, 0, 0}}, r_sqrt3},
+                            Box{{{1, 1, 1}}, {{2, 2, 2}}}));
+  constexpr auto inf = std::numeric_limits<Coordinate>::infinity();
+  constexpr auto fmax = std::numeric_limits<Coordinate>::max();
+  BOOST_TEST(!sym_intersects(Sphere{{{0, 0, 0}}, fmax}, Box{}));
+  BOOST_TEST(sym_intersects(Sphere{{{0, 0, 0}}, inf}, Box{}));
 }
 
 BOOST_AUTO_TEST_CASE_TEMPLATE(intersects_sphere_sphere, Coordinate,

@@ -32,7 +32,42 @@ namespace Details::Dispatch
 {
 template <typename Tag1, typename Tag2, typename Geometry1, typename Geometry2>
 struct distance;
+
+template <typename Tag1, typename Tag2, typename Geometry1, typename Geometry2>
+struct distanceSquared
+{};
+} // namespace Details::Dispatch
+
+namespace Details
+{
+template <typename Geometry1, typename Geometry2>
+concept HasDistanceSquared =
+    Dispatch::CanApply<
+        Dispatch::distanceSquared<
+            GeometryTraits::tag_t<Geometry1>, GeometryTraits::tag_t<Geometry2>,
+            std::remove_cvref_t<Geometry1>, std::remove_cvref_t<Geometry2>>,
+        std::remove_cvref_t<Geometry1>, std::remove_cvref_t<Geometry2>> ||
+    (!std::same_as<std::remove_cvref_t<Geometry1>,
+                   std::remove_cvref_t<Geometry2>> &&
+     Dispatch::CanApply<
+         Dispatch::distanceSquared<
+             GeometryTraits::tag_t<Geometry2>, GeometryTraits::tag_t<Geometry1>,
+             std::remove_cvref_t<Geometry2>, std::remove_cvref_t<Geometry1>>,
+         std::remove_cvref_t<Geometry2>, std::remove_cvref_t<Geometry1>>);
+
+template <typename Geometry1, typename Geometry2>
+  requires HasDistanceSquared<Geometry1, Geometry2>
+KOKKOS_INLINE_FUNCTION auto distanceSquared(Geometry1 const &geometry1,
+                                            Geometry2 const &geometry2)
+{
+  static_assert(GeometryTraits::dimension_v<Geometry1> ==
+                GeometryTraits::dimension_v<Geometry2>);
+  return Dispatch::DoApply<
+      Dispatch::distanceSquared, GeometryTraits::tag_t<Geometry1>,
+      GeometryTraits::tag_t<Geometry2>, Geometry1, Geometry2>::apply(geometry1,
+                                                                     geometry2);
 }
+} // namespace Details
 
 template <typename Geometry1, typename Geometry2>
 KOKKOS_INLINE_FUNCTION auto distance(Geometry1 const &geometry1,
@@ -46,6 +81,55 @@ KOKKOS_INLINE_FUNCTION auto distance(Geometry1 const &geometry1,
                                                                      geometry2);
 }
 
+namespace Details
+{
+// Equivalent to `::ArborX::distance(geometry1, geometry2) <= radius`, avoiding
+// `Kokkos::sqrt` outside the 1-ULP boundary band around `radius * radius`.
+template <typename Geometry1, typename Geometry2, typename Radius>
+KOKKOS_INLINE_FUNCTION bool distanceLessEqual(Geometry1 const &geometry1,
+                                              Geometry2 const &geometry2,
+                                              Radius const &radius)
+{
+  if constexpr (HasDistanceSquared<Geometry1, Geometry2>)
+  {
+    using Coordinate = decltype(Details::distanceSquared(geometry1, geometry2));
+    if constexpr (std::is_floating_point_v<Coordinate>)
+    {
+      auto const r = static_cast<Coordinate>(radius);
+      if (!(r >= 0)) [[unlikely]]
+        return false;
+
+      constexpr auto eps =
+          KokkosExt::ArithmeticTraits::epsilon<Coordinate>::value;
+      constexpr auto min_normal =
+          KokkosExt::ArithmeticTraits::norm_min<Coordinate>::value;
+      constexpr auto inf =
+          KokkosExt::ArithmeticTraits::infinity<Coordinate>::value;
+
+      auto const r_sq = r * r;
+      auto const d_sq = Details::distanceSquared(geometry1, geometry2);
+      // Fast reject: guaranteed sqrt(d_sq) > r (also rejects d_sq == +inf when
+      // r_sq * (1 + 2 * eps) is finite).
+      if (d_sq > r_sq * (static_cast<Coordinate>(1) +
+                         static_cast<Coordinate>(2) * eps))
+        return false;
+      // Fast accept: guaranteed sqrt(d_sq) <= r when r_sq is normal and finite
+      // (or d_sq == 0).
+      if (d_sq <= r_sq)
+      {
+        if ((r_sq >= min_normal && r_sq < inf) || d_sq == 0) [[likely]]
+          return true;
+      }
+
+      // Exact fallback for the 1-ULP band around r^2, subnormal/overflowing
+      // r^2, or NaN d_sq.
+      return Kokkos::sqrt(d_sq) <= r;
+    }
+  }
+  return ::ArborX::distance(geometry1, geometry2) <= radius;
+}
+} // namespace Details
+
 namespace Details::Dispatch
 {
 
@@ -53,7 +137,7 @@ using namespace GeometryTraits;
 
 // distance point-point
 template <typename Point1, typename Point2>
-struct distance<PointTag, PointTag, Point1, Point2>
+struct distanceSquared<PointTag, PointTag, Point1, Point2>
 {
   KOKKOS_FUNCTION static auto apply(Point1 const &a, Point2 const &b)
   {
@@ -79,17 +163,36 @@ struct distance<PointTag, PointTag, Point1, Point2>
         distance_squared += tmp * tmp;
       }
     }
-    return Kokkos::sqrt(distance_squared);
+    return distance_squared;
+  }
+};
+
+template <typename Point1, typename Point2>
+struct distance<PointTag, PointTag, Point1, Point2>
+{
+  KOKKOS_FUNCTION static auto apply(Point1 const &a, Point2 const &b)
+  {
+    return Kokkos::sqrt(Details::distanceSquared(a, b));
   }
 };
 
 // distance point-box
 template <typename Point, typename Box>
+struct distanceSquared<PointTag, BoxTag, Point, Box>
+{
+  KOKKOS_FUNCTION static auto apply(Point const &point, Box const &box)
+  {
+    return Details::distanceSquared(point,
+                                    Experimental::closestPoint(point, box));
+  }
+};
+
+template <typename Point, typename Box>
 struct distance<PointTag, BoxTag, Point, Box>
 {
   KOKKOS_FUNCTION static auto apply(Point const &point, Box const &box)
   {
-    return ::ArborX::distance(point, Experimental::closestPoint(point, box));
+    return Kokkos::sqrt(Details::distanceSquared(point, box));
   }
 };
 
@@ -123,6 +226,20 @@ struct distance<SphereTag, SphereTag, Sphere1, Sphere2>
 
 // distance point-triangle
 template <typename Point, typename Triangle>
+struct distanceSquared<PointTag, TriangleTag, Point, Triangle>
+{
+  static constexpr int DIM = dimension_v<Point>;
+  using Coordinate = coordinate_type_t<Triangle>;
+
+  static_assert(DIM == 2 || DIM == 3);
+
+  KOKKOS_FUNCTION static auto apply(Point const &p, Triangle const &triangle)
+  {
+    return Details::distanceSquared(p, Experimental::closestPoint(p, triangle));
+  }
+};
+
+template <typename Point, typename Triangle>
 struct distance<PointTag, TriangleTag, Point, Triangle>
 {
   static constexpr int DIM = dimension_v<Point>;
@@ -132,13 +249,13 @@ struct distance<PointTag, TriangleTag, Point, Triangle>
 
   KOKKOS_FUNCTION static auto apply(Point const &p, Triangle const &triangle)
   {
-    return ::ArborX::distance(p, Experimental::closestPoint(p, triangle));
+    return Kokkos::sqrt(Details::distanceSquared(p, triangle));
   }
 };
 
 // distance point-tetrahedron
 template <typename Point, typename Tetrahedron>
-struct distance<PointTag, TetrahedronTag, Point, Tetrahedron>
+struct distanceSquared<PointTag, TetrahedronTag, Point, Tetrahedron>
 {
   static constexpr int DIM = dimension_v<Point>;
   using Coordinate = coordinate_type_t<Tetrahedron>;
@@ -152,10 +269,10 @@ struct distance<PointTag, TetrahedronTag, Point, Tetrahedron>
 
     // For every plane check that the vertex lies within the same halfspace as
     // the other tetrahedron vertex (similar to the current intersects
-    // algorithm). If not, compute the distance to the corresponding triangle.
-    constexpr auto fmax =
-        Details::KokkosExt::ArithmeticTraits::finite_max<Coordinate>::value;
-    auto min_distance = fmax;
+    // algorithm). If not, compute the squared distance to the corresponding
+    // triangle.
+    Coordinate min_distance_squared = 0;
+    bool inside = true;
     for (int j = 0; j < N; ++j)
     {
       auto normal = (v[(j + 1) % N] - v[j]).cross(v[(j + 2) % N] - v[j]);
@@ -163,18 +280,33 @@ struct distance<PointTag, TetrahedronTag, Point, Tetrahedron>
       bool same_half_space =
           (normal.dot(v[(j + 3) % N] - v[j]) * normal.dot(point - v[j]) >= 0);
       if (!same_half_space)
-        min_distance =
-            Kokkos::min(min_distance,
-                        ::ArborX::distance(point, Triangle{v[j], v[(j + 1) % N],
-                                                           v[(j + 2) % N]}));
+      {
+        auto const d_sq = Details::distanceSquared(
+            point, Triangle{v[j], v[(j + 1) % N], v[(j + 2) % N]});
+        min_distance_squared =
+            inside ? d_sq : Kokkos::min(min_distance_squared, d_sq);
+        inside = false;
+      }
     }
-    return (min_distance != fmax ? min_distance : static_cast<Coordinate>(0));
+    return min_distance_squared;
+  }
+};
+
+template <typename Point, typename Tetrahedron>
+struct distance<PointTag, TetrahedronTag, Point, Tetrahedron>
+{
+  static constexpr int DIM = dimension_v<Point>;
+  using Coordinate = coordinate_type_t<Tetrahedron>;
+
+  KOKKOS_FUNCTION static auto apply(Point const &point, Tetrahedron const &tet)
+  {
+    return Kokkos::sqrt(Details::distanceSquared(point, tet));
   }
 };
 
 // distance box-box
 template <typename Box1, typename Box2>
-struct distance<BoxTag, BoxTag, Box1, Box2>
+struct distanceSquared<BoxTag, BoxTag, Box1, Box2>
 {
   KOKKOS_FUNCTION static auto apply(Box1 const &box_a, Box2 const &box_b)
   {
@@ -204,7 +336,16 @@ struct distance<BoxTag, BoxTag, Box1, Box2>
         // The boxes overlap on this axis: distance along this axis is zero.
       }
     }
-    return Kokkos::sqrt(distance_squared);
+    return distance_squared;
+  }
+};
+
+template <typename Box1, typename Box2>
+struct distance<BoxTag, BoxTag, Box1, Box2>
+{
+  KOKKOS_FUNCTION static auto apply(Box1 const &box_a, Box2 const &box_b)
+  {
+    return Kokkos::sqrt(Details::distanceSquared(box_a, box_b));
   }
 };
 
@@ -223,12 +364,21 @@ struct distance<SphereTag, BoxTag, Sphere, Box>
 };
 
 template <typename Point, typename Segment>
+struct distanceSquared<PointTag, SegmentTag, Point, Segment>
+{
+  KOKKOS_FUNCTION static auto apply(Point const &point, Segment const &segment)
+  {
+    return Details::distanceSquared(point,
+                                    Experimental::closestPoint(point, segment));
+  }
+};
+
+template <typename Point, typename Segment>
 struct distance<PointTag, SegmentTag, Point, Segment>
 {
   KOKKOS_FUNCTION static auto apply(Point const &point, Segment const &segment)
   {
-    return ::ArborX::distance(point,
-                              Experimental::closestPoint(point, segment));
+    return Kokkos::sqrt(Details::distanceSquared(point, segment));
   }
 };
 

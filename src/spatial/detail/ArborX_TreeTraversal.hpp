@@ -214,10 +214,27 @@ struct TreeTraversal<BVH, Predicates, Callback, NearestPredicateTag>
 
     auto &bvh = _bvh;
     auto const distance = [&predicate, &bvh](int j) {
-      return HappyTreeFriends::isLeaf(bvh, j)
-                 ? predicate.distance(HappyTreeFriends::getIndexable(bvh, j))
-                 : predicate.distance(
-                       HappyTreeFriends::getInternalBoundingVolume(bvh, j));
+      if constexpr (CanUseDistanceSquared<
+                        Predicate, Coordinate,
+                        decltype(HappyTreeFriends::getIndexable(bvh, j)),
+                        decltype(HappyTreeFriends::getInternalBoundingVolume(
+                            bvh, j))>)
+      {
+        auto const &query_geometry = getGeometry(predicate);
+        return HappyTreeFriends::isLeaf(bvh, j)
+                   ? Details::distanceSquared(
+                         query_geometry, HappyTreeFriends::getIndexable(bvh, j))
+                   : Details::distanceSquared(
+                         query_geometry,
+                         HappyTreeFriends::getInternalBoundingVolume(bvh, j));
+      }
+      else
+      {
+        return HappyTreeFriends::isLeaf(bvh, j)
+                   ? predicate.distance(HappyTreeFriends::getIndexable(bvh, j))
+                   : predicate.distance(
+                         HappyTreeFriends::getInternalBoundingVolume(bvh, j));
+      }
     };
 
     constexpr int SENTINEL = -1;

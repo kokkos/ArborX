@@ -14,6 +14,7 @@
 #include <ArborX_GeometryTraits.hpp>
 #include <ArborX_LinearBVH.hpp>
 #include <ArborX_Point.hpp>
+#include <ArborX_Sphere.hpp>
 
 #include <Kokkos_Core.hpp>
 
@@ -88,6 +89,26 @@ void check_bounding_volume_and_predicate_geometry_type_requirements()
 
   using NearestPredicate =
       decltype(ArborX::nearest(Test::FakePredicateGeometry{}));
+  static_assert(
+      !ArborX::Details::CanUseDistanceSquared<NearestPredicate, float,
+                                              Test::PrimitivePointOrBox,
+                                              Test::FakeBoundingVolume>);
+  static_assert(ArborX::Details::CanUseDistanceSquared<
+                ArborX::Nearest<ArborX::Point<3, float>>, float,
+                ArborX::Point<3, float>, ArborX::Box<3, float>>);
+  static_assert(ArborX::Details::CanUseDistanceSquared<
+                ArborX::PredicateWithAttachment<
+                    ArborX::Nearest<ArborX::Point<3, float>>, int>,
+                float, ArborX::Point<3, float>, ArborX::Box<3, float>>);
+  static_assert(ArborX::Details::CanUseDistanceSquared<
+                ArborX::Nearest<ArborX::Box<3, double>>, double,
+                ArborX::Box<3, double>, ArborX::Box<3, double>>);
+  static_assert(!ArborX::Details::CanUseDistanceSquared<
+                ArborX::Nearest<ArborX::Point<3, float>>, float,
+                ArborX::Sphere<3, float>, ArborX::Box<3, float>>);
+  static_assert(!ArborX::Details::CanUseDistanceSquared<
+                ArborX::Nearest<ArborX::Sphere<3, float>>, float,
+                ArborX::Point<3, float>, ArborX::Box<3, float>>);
   Kokkos::View<NearestPredicate *, MemorySpace> nearest_predicates(
       "nearest_predicates", 0);
   tree.query(ExecutionSpace{}, nearest_predicates, Test::PoorManLambda{});

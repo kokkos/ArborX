@@ -12,6 +12,7 @@
 #ifndef ARBORX_DETAILSFDBSCANDENSEBOX_HPP
 #define ARBORX_DETAILSFDBSCANDENSEBOX_HPP
 
+#include <algorithms/ArborX_Distance.hpp>
 #include <detail/ArborX_Callbacks.hpp>
 #include <detail/ArborX_CartesianGrid.hpp>
 #include <detail/ArborX_FDBSCAN.hpp> // DBSCANTag, DBSCANStarTag
@@ -76,7 +77,7 @@ struct CountUpToN_DenseBox
       for (int jj = cell_start; jj < cell_end; ++jj)
       {
         int j = _permute(jj);
-        if (distance(query_point, _primitives(j)) <= eps)
+        if (Details::distanceLessEqual(query_point, _primitives(j), eps))
         {
           if (Kokkos::atomic_inc_fetch(&count) >= _n)
             return ArborX::CallbackTreeTraversalControl::early_exit;
@@ -164,7 +165,7 @@ struct FDBSCANDenseBoxCallback
         if (_union_find.representative(i) == _union_find.representative(j))
           break;
 
-        if (distance(query_point, _primitives(j)) <= eps)
+        if (Details::distanceLessEqual(query_point, _primitives(j), eps))
         {
           // We connected to at least one point in the dense box, thus we
           // connected to all of them, so may terminate
