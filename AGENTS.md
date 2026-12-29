@@ -16,10 +16,14 @@ using Kokkos for performance portability and optional MPI for distributed work.
 - Trace failures to the first incorrect operation and fix it in the owning layer.
   Avoid downstream compensation that leaves the defect intact.
 - State consequential assumptions and challenge incorrect premises with evidence.
-- Choose the simplest implementation that satisfies the task. Avoid speculative
+- Choose the simplest coherent design for the affected code and callers. Consider
+  how a new requirement would fit if it had been present from the start; examine
+  types, data structures, and ownership before adding branches or copying logic.
+  Reuse existing mechanisms or refactor affected code to consolidate duplicated
+  domain logic. Keep redesign within the task's scope and avoid speculative
   abstractions, configuration, and extension hooks.
 - Remove unused code created by your changes; report unrelated findings separately.
-- Follow nearby patterns. Source is in `src/`, tests in `test/`, examples in
+- Reuse suitable nearby patterns. Source is in `src/`, tests in `test/`, examples in
   `examples/`, benchmarks in `benchmarks/`, and API docs in
   `docs/source/API-Reference/`. Keep internal helpers in the existing detail layer.
 - Honor minimum dependency versions in `CMakeLists.txt`; reuse compatibility
@@ -84,6 +88,10 @@ Select checks for the changed behavior and file types.
   revision, parameters, and seed.
   State the hardware and report wins and regressions. Account for asynchronous
   execution in timings; explain changes in work, memory use, and communication.
+  Repeat comparable runs and report the run count and spread; treat differences
+  within measurement noise as inconclusive. Confirm the expected work completes
+  in the timed region and produces correct results. Check end-to-end impact
+  before generalizing a microbenchmark result.
 - Follow `docs/source/Developer/CodeStyle.rst` and `.clang-format`. The pre-commit
   configuration pins clang-format 16. Run `pre-commit run --files <changed-files>`.
   Give new source files the existing license header; use include guards in headers.
