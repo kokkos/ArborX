@@ -332,19 +332,19 @@ struct TreeTraversal<BVH, Predicates, Callback, NearestPredicateTag>
       _buffer.allocateBuffer(space, predicates);
 
 #ifdef STACKLESS_ALGORITHM
-       Kokkos::parallel_for("ArborX::TreeTraversal::nearest::stackless",
-                            Kokkos::RangePolicy<ExecutionSpace, Stackless>(
-                                space, 0, predicates.size()),
-                            *this);
-      //for (int i = 0; i < predicates.size(); i++)
-      //  this->operator()(Stackless{}, i);
+      Kokkos::parallel_for("ArborX::TreeTraversal::nearest::stackless",
+                           Kokkos::RangePolicy<ExecutionSpace, Stackless>(
+                               space, 0, predicates.size()),
+                           *this);
+      // for (int i = 0; i < predicates.size(); i++)
+      //   this->operator()(Stackless{}, i);
 #else
-       Kokkos::parallel_for("ArborX::TreeTraversal::nearest",
-                            Kokkos::RangePolicy(space, 0, predicates.size()),
-                            *this);
+      Kokkos::parallel_for("ArborX::TreeTraversal::nearest",
+                           Kokkos::RangePolicy(space, 0, predicates.size()),
+                           *this);
 
-      //for (int i = 0; i < predicates.size(); i++)
-      //  this->operator()(i);
+      // for (int i = 0; i < predicates.size(); i++)
+      //   this->operator()(i);
 #endif
     }
   }
@@ -515,12 +515,10 @@ struct TreeTraversal<BVH, Predicates, Callback, NearestPredicateTag>
             HappyTreeFriends::getAncestorID(_bvh, node_id, bitstack);
         auto ancestor = HappyTreeFriends::getPrefixNode(_bvh, ancestor_id);
 
-
-
-        // we should go to the ancestor's child that is not our ancestor (or is not equal
-        // to us)
-        node_id = HappyTreeFriends::isAncestor(_bvh, ancestor_id,
-                                               ancestor.left_child, bitstack)
+        // we should go to the ancestor's child that is not our ancestor (or is
+        // not equal to us)
+        node_id = HappyTreeFriends::isAncestor(_bvh, ancestor.left_child,
+                                               node_id, bitstack)
                       ? ancestor.right_child
                       : ancestor.left_child;
 
@@ -531,7 +529,6 @@ struct TreeTraversal<BVH, Predicates, Callback, NearestPredicateTag>
         auto ancestor_prefix_length =
             HappyTreeFriends::getCodeLength(_bvh, ancestor_id);
         bitstack &= ~(1uLL << ancestor_prefix_length);
-
       }
       else
       {
