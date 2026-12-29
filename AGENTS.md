@@ -7,8 +7,8 @@ using Kokkos for performance portability and optional MPI for distributed work.
 
 - Complete authorized work and relevant verification. If blocked, state the blocker
   and remaining work.
-- For exhaustive reviews, sweeps, or migrations, inventory and track every requested
-  item. Report blocked or unchecked items; do not silently sample.
+- For exhaustive reviews, sweeps, or migrations, track every requested item and
+  report anything blocked or unchecked.
 - Be concise and direct. Avoid flattery, filler, and ceremonial summaries.
 - Before editing, read relevant interfaces, implementations, callers, and tests.
   State the intended behavior and verification plan. Explain algorithmic choices,
@@ -22,15 +22,13 @@ using Kokkos for performance portability and optional MPI for distributed work.
   downstream. If repeated fixes fail the same check, reassess the hypothesis and
   test its assumptions before another patch.
 - State consequential assumptions and challenge incorrect premises with evidence.
-- Choose the simplest coherent design for affected code and callers. Consider how
-  the requirement would fit if present from the start. Before adding branches or
-  copying logic, examine types, data structures, and ownership. Compare viable
-  representations for consequential structural choices. Prefer domain types and
-  compile-time constraints that express invariants and reject invalid combinations.
-  Make shared-state ownership and synchronization explicit. Reuse existing
-  mechanisms or refactor affected code to consolidate duplicated domain logic.
-  Keep redesign within task scope; avoid speculative abstractions, configuration,
-  and extension hooks.
+- Choose the simplest coherent design for affected code and callers. Before adding
+  branches or copying logic, examine types, data structures, and ownership. Compare
+  viable representations for consequential structural choices. Prefer domain types
+  and compile-time constraints that express invariants and reject invalid combinations.
+  Make shared-state ownership and synchronization explicit. Reuse existing mechanisms
+  or consolidate duplicated domain logic within task scope. Avoid speculative
+  abstractions, configuration, and extension hooks.
 - Remove unused code created by your changes; report unrelated findings separately.
 - Reuse suitable nearby patterns and the existing detail layer for internal helpers.
   Source: `src/`; tests: `test/`; examples: `examples/`; benchmarks: `benchmarks/`;
@@ -68,11 +66,11 @@ Select checks for the changed behavior and file types.
 - In characterization tests, identify which observed behaviors are intended guarantees.
   Record reference-data provenance and independently justify changed expectations.
   Before substantial refactors or migrations, establish a behavioral baseline or
-  equivalence check. Verify each step before building on it.
-- Test documented query contracts. Compare unordered results without assuming
-  order, preserving multiplicity where relevant. Output callbacks must emit the
-  same number of entries for each (predicate, value) pair on every pass and must
-  not rely on exactly-once side effects. Treat `early_exit` as a hint; see
+  equivalence check and verify each independently testable stage.
+- Preserve and test documented query contracts. Compare unordered results without
+  assuming order, preserving multiplicity where relevant. Output callbacks must emit
+  the same number of entries for each (predicate, value) pair on every invocation.
+  They must not rely on exactly-once side effects. Treat `early_exit` as a hint; see
   `docs/source/API-Reference/Callbacks.rst`. Justify numerical tolerances.
 - Compile code that instantiates changed headers; the interface target alone does
   not compile them. Compile-only and header self-containment checks are build
@@ -90,11 +88,12 @@ Select checks for the changed behavior and file types.
   backends and confirm tests ran.
 - When changing shared headers or MPI conditionals, also compile an MPI-disabled
   configuration (`-DARBORX_ENABLE_MPI=OFF`).
-- Benchmark representative input sizes and distributions before and after, using
-  the same backend, compiler, inputs, and settings. Record tested revisions, toolchain
-  and dependency versions, configuration, exact commands, and measured results in
-  benchmark docs or the PR description. Identify datasets by version or checksum,
-  or record the generator revision, parameters, and seed. Repeat comparable runs;
+- For performance changes or claims, benchmark representative input sizes and
+  distributions before and after with the same backend, compiler, inputs, and
+  settings. Record tested revisions, toolchain and dependency versions, configuration,
+  exact commands, and measured results in benchmark docs or the PR description.
+  Identify datasets by version or checksum, or record the generator revision,
+  parameters, and seed. Repeat comparable runs;
   report their count and spread, and treat differences within noise as inconclusive.
   Ensure expected work completes within the timed region and produces correct
   results; account for asynchronous execution. Report hardware, wins, and
@@ -133,12 +132,11 @@ ctest --test-dir build -C Release --output-on-failure --no-tests=error
 - Report changes, reasons, exact verification commands and results, and coverage
   gaps, especially unavailable GPU hardware or MPI configurations. Limit correctness,
   coverage, and performance claims to that evidence.
-- Write Conventional Commits from the final staged diff. Use a concise imperative
-  subject naming the concrete change, such as
+- When committing, follow Conventional Commits and base the message on the final
+  staged diff. Use a concise imperative subject naming the concrete change, such as
   `fix(distributor): fence exports before MPI sends`. Explain the problem, why the
   change works, and material tradeoffs in the body; include relevant validation for
-  fixes or performance claims. Omit session history and generic summaries such as
-  "update code".
+  fixes or performance claims. Omit session history and generic summaries.
 
 ## Ask first
 
