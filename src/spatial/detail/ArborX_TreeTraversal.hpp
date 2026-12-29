@@ -485,6 +485,8 @@ struct TreeTraversal<BVH, Predicates, Callback, OrderedSpatialPredicateTag>
           if (closer_pair.second < inf)
             heap.push(closer_pair);
         }
+        else if (closer_pair.second == inf)
+          return;
         else
           node = closer_pair.first;
         if (further_pair.second < inf)
