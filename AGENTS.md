@@ -35,8 +35,12 @@ using Kokkos for performance portability and optional MPI for distributed work.
 - Reuse suitable nearby patterns and the existing detail layer for internal helpers.
   Source: `src/`; tests: `test/`; examples: `examples/`; benchmarks: `benchmarks/`;
   API docs: `docs/source/API-Reference/`.
-- Respect minimum dependency versions in `CMakeLists.txt` and reuse compatibility
-  helpers in `src/kokkos_ext/`.
+- Respect minimum dependency versions in `CMakeLists.txt`.
+- Reuse existing Kokkos functionality and helpers in `src/kokkos_ext/`. Place
+  general Kokkos extensions not yet available upstream in `src/kokkos_ext/`,
+  keeping ArborX-specific logic in its existing layers. Suggest upstreaming
+  extensions or fixes that could benefit other Kokkos projects, and explain the
+  shared use case.
 - Use the caller's execution-space instance for kernels, allocations, and deep
   copies. Respect memory-space accessibility and device callability. Justify fences
   and host transfers by visibility or lifetime requirements.
