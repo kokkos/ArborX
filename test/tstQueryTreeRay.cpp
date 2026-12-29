@@ -242,4 +242,26 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(single_leaf_tree_ordered_spatial_predicate,
                          make_reference_solution<int>({0}, {0, 1, 1}));
 }
 
+BOOST_AUTO_TEST_CASE_TEMPLATE(multi_leaf_tree_ordered_spatial_predicate,
+                              DeviceType, ARBORX_TEST_DEVICE_TYPES)
+{
+  using MemorySpace = typename DeviceType::memory_space;
+  using ExecutionSpace = typename DeviceType::execution_space;
+  using Box = ArborX::Box<3>;
+  using Tree =
+      LegacyTree<ArborX::BoundingVolumeHierarchy<MemorySpace,
+                                                 ArborX::PairValueIndex<Box>>>;
+
+  auto const tree =
+      make<Tree, Box>(ExecutionSpace{}, {
+                                            {{{0., 0., 0.}}, {{1., 1., 1.}}},
+                                            {{{2., 2., 2.}}, {{3., 3., 3.}}},
+                                        });
+
+  ARBORX_TEST_QUERY_TREE(ExecutionSpace{}, tree,
+                         (makeOrderedIntersectsQueries<DeviceType, float>(
+                             {{{10, 10, 10}, {1, 0, 0}}})),
+                         make_reference_solution<int>({}, {0, 0}));
+}
+
 BOOST_AUTO_TEST_SUITE_END()
