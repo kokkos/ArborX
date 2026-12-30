@@ -498,9 +498,8 @@ struct intersects<SegmentTag, TriangleTag, Segment, Triangle>
 
     Coordinate tmin;
     Coordinate tmax;
-    intersection(ray, triangle, tmin, tmax);
-
-    return tmax >= 0 && tmax <= dir.norm();
+    return intersection(ray, triangle, tmin, tmax) && tmax >= 0 &&
+           tmin <= dir.norm();
   }
 };
 

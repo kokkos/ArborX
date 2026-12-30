@@ -382,6 +382,12 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(intersects_segment_triangle, Coordinate,
   BOOST_TEST(sym_intersects(Segment{{0, 0, 0}, {0.5, 0.25, 0.25}}, triangle));
   BOOST_TEST(!sym_intersects(Segment{{0, 0, 0}, {0.45, 0.25, 0.25}}, triangle));
   BOOST_TEST(!sym_intersects(Segment{{0.9, 0, 0}, {0, 0, 0.9}}, triangle));
+
+  constexpr Triangle coplanar_triangle{{0, 0, 0}, {2, 0, 0}, {0, 2, 0}};
+  BOOST_TEST(
+      sym_intersects(Segment{{-1, 0.5, 0}, {0.5, 0.5, 0}}, coplanar_triangle));
+  BOOST_TEST(!sym_intersects(Segment{{-1, 0.5, 0}, {-0.5, 0.5, 0}},
+                             coplanar_triangle));
 }
 
 using KDOP_2D_types = std::tuple<ArborX::Experimental::KDOP<2, 4, float>,
