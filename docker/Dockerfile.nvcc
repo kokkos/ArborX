@@ -73,6 +73,7 @@ RUN BOOST_VERSION=1.86.0 && \
         hardcode-dll-paths=true dll-path=${BOOST_DIR}/lib \
         link=shared \
         variant=release \
+        cflags=-w \
         cxxflags=-w \
         install \
         && \

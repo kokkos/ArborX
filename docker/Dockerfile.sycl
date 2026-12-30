@@ -111,6 +111,7 @@ RUN . /opt/intel/oneapi/setvars.sh --include-intel-llvm && \
         toolset=intel-linux \
         link=shared \
         variant=release \
+        cflags=-w \
         cxxflags=-w \
         install \
         && \
