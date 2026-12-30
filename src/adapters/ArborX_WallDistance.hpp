@@ -214,7 +214,11 @@ void WallDistance<MemorySpace, DIM, Coordinate, ReplicateSides>::distance(
   KOKKOS_ASSERT((int)workset_distances.extent(0) == num_worksets);
   KOKKOS_ASSERT((int)workset_distances.extent(2) == num_int_points_per_cell);
 
-  auto ir_index = panzer::getIntegrationRuleIndex(ir.order(), worksets[0]);
+  using IntegrationRuleIndexType =
+      decltype(panzer::getIntegrationRuleIndex(ir.order(), worksets[0]));
+  IntegrationRuleIndexType ir_index{};
+  if (num_worksets > 0)
+    ir_index = panzer::getIntegrationRuleIndex(ir.order(), worksets[0]);
 
   int num_queries = 0;
   std::vector<int> workset_sizes(num_worksets);
