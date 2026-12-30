@@ -603,15 +603,26 @@ struct intersects<EllipsoidTag, BoxTag, Ellipsoid, Box>
     auto B2 = rmt_multiply(c0a, rmt, ab);
     auto C = rmt_multiply(c0a, rmt, c0a);
 
-    auto s = (A12 * B1 - A11 * B2) / (A11 * A22 - A12 * A12);
-    auto t = (A12 * B2 - A22 * B1) / (A11 * A22 - A12 * A12);
+    auto contains = [&](Coordinate t, Coordinate s) {
+      return A11 * t * t + 2 * A12 * t * s + A22 * s * s + 2 * B1 * t +
+                 2 * B2 * s + C <=
+             1;
+    };
 
-    t = Kokkos::clamp(t, (Coordinate)0, (Coordinate)1);
-    s = Kokkos::clamp(s, (Coordinate)0, (Coordinate)1);
+    auto det = A11 * A22 - A12 * A12;
+    auto s = (A12 * B1 - A11 * B2) / det;
+    auto t = (A12 * B2 - A22 * B1) / det;
+    if (t >= 0 && t <= 1 && s >= 0 && s <= 1)
+      return contains(t, s);
 
-    return A11 * t * t + 2 * A12 * t * s + A22 * s * s + 2 * B1 * t +
-               2 * B2 * s + C <=
-           1;
+    // The minimum is on the boundary. Fix one coordinate on each edge
+    // and minimize over the other, clamping to include the corners.
+    constexpr Coordinate zero = 0;
+    constexpr Coordinate one = 1;
+    return contains(0, Kokkos::clamp(-B2 / A22, zero, one)) ||
+           contains(1, Kokkos::clamp(-(A12 + B2) / A22, zero, one)) ||
+           contains(Kokkos::clamp(-B1 / A11, zero, one), 0) ||
+           contains(Kokkos::clamp(-(A12 + B1) / A11, zero, one), 1);
   }
 
   KOKKOS_FUNCTION
@@ -627,16 +638,17 @@ struct intersects<EllipsoidTag, BoxTag, Ellipsoid, Box>
     // This is a bit expensive but guarantees that spheres can be replaced by
     // ellipsoids with no side-effects
     auto const &rmt = ellipsoid.rmt();
+    auto const &c = ellipsoid.centroid();
     bool is_sphere = (rmt[0][0] == rmt[1][1] && rmt[0][1] == 0);
     if constexpr (DIM == 3)
       is_sphere &= (rmt[0][0] == rmt[2][2] && rmt[0][2] == 0 && rmt[1][2] == 0);
     if (is_sphere)
     {
       Coordinate const r = Kokkos::rsqrt(rmt[0][0]);
-      return ::ArborX::intersects(Sphere{ellipsoid.centroid(), r}, box);
+      return ::ArborX::intersects(Sphere{c, r}, box);
     }
 
-    if (::ArborX::intersects(ellipsoid.centroid(), box))
+    if (::ArborX::intersects(c, box))
       return true;
 
     auto minc = box.minCorner();
@@ -654,13 +666,15 @@ struct intersects<EllipsoidTag, BoxTag, Ellipsoid, Box>
     }
     else
     {
+      // A segment from the center to any overlap point stays in the ellipsoid
+      // and enters the box through a face visible from the center.
       // clang-format off
-      return intersects_box2d(ellipsoid, minc, Point{maxc[0], minc[1], minc[2]}, Point{minc[0], maxc[1], minc[2]}) || // bottom
-             intersects_box2d(ellipsoid, minc, Point{maxc[0], minc[1], minc[2]}, Point{minc[0], minc[1], maxc[2]}) || // front
-             intersects_box2d(ellipsoid, minc, Point{minc[0], maxc[1], minc[2]}, Point{minc[0], minc[1], maxc[2]}) || // left
-             intersects_box2d(ellipsoid, maxc, Point{minc[0], maxc[1], maxc[2]}, Point{maxc[0], minc[1], maxc[2]}) || // top
-             intersects_box2d(ellipsoid, maxc, Point{minc[0], maxc[1], maxc[2]}, Point{maxc[0], maxc[1], minc[2]}) || // back
-             intersects_box2d(ellipsoid, maxc, Point{maxc[0], minc[1], maxc[2]}, Point{maxc[0], maxc[1], minc[2]});   // right
+      return (c[2] < minc[2] && intersects_box2d(ellipsoid, minc, Point{maxc[0], minc[1], minc[2]}, Point{minc[0], maxc[1], minc[2]})) || // bottom
+             (c[1] < minc[1] && intersects_box2d(ellipsoid, minc, Point{maxc[0], minc[1], minc[2]}, Point{minc[0], minc[1], maxc[2]})) || // front
+             (c[0] < minc[0] && intersects_box2d(ellipsoid, minc, Point{minc[0], maxc[1], minc[2]}, Point{minc[0], minc[1], maxc[2]})) || // left
+             (c[2] > maxc[2] && intersects_box2d(ellipsoid, maxc, Point{minc[0], maxc[1], maxc[2]}, Point{maxc[0], minc[1], maxc[2]})) || // top
+             (c[1] > maxc[1] && intersects_box2d(ellipsoid, maxc, Point{minc[0], maxc[1], maxc[2]}, Point{maxc[0], maxc[1], minc[2]})) || // back
+             (c[0] > maxc[0] && intersects_box2d(ellipsoid, maxc, Point{maxc[0], minc[1], maxc[2]}, Point{maxc[0], maxc[1], minc[2]}));   // right
       // clang-format on
     }
   }

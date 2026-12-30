@@ -310,6 +310,7 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(intersects_ellipsoid_box, Coordinate,
 {
   using Box2 = ArborX::Box<2, Coordinate>;
   using Box3 = ArborX::Box<3, Coordinate>;
+  using Point3 = ArborX::Point<3, Coordinate>;
 
   // ellipsoid [2x^2 - 3xy + 2y^2 <= 1] shifted by (1,1)
   constexpr ArborX::Experimental::Ellipsoid<2, Coordinate> ellipse2{
@@ -350,21 +351,28 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(intersects_ellipsoid_box, Coordinate,
       {{4.f, -1.5f, -1.5f}, {-1.5f, 4.f, -1.5f}, {-1.5f, -1.5f, 4.f}}};
   BOOST_TEST(sym_intersects(ellipse4, Box3{{-1, -1, -1}, {0.45, 0.45, 0.45}}));
   BOOST_TEST(sym_intersects(ellipse4, Box3{{-1, -1, -1}, {3, 3, 3}}));
-  BOOST_TEST(
-      sym_intersects(ellipse4, Box3{{1, -2, -2}, {3, 2, 2}})); // left face
-  BOOST_TEST(
-      sym_intersects(ellipse4, Box3{{-3, -2, -2}, {1, 2, 2}})); // right face
-  BOOST_TEST(
-      sym_intersects(ellipse4, Box3{{-2, 1, -2}, {2, 3, 2}})); // front face
-  BOOST_TEST(
-      sym_intersects(ellipse4, Box3{{-2, -3, -2}, {2, 1, 2}})); // back face
-  BOOST_TEST(
-      sym_intersects(ellipse4, Box3{{-2, -2, 1}, {2, 2, 3}})); // bottom face
-  BOOST_TEST(
-      sym_intersects(ellipse4, Box3{{-2, -3, -2}, {2, 1, 2}})); // top face
+  // Each box has exactly one face visible from the ellipsoid center.
+  BOOST_TEST(sym_intersects(ellipse4, Box3{{1.25, -2, -2}, {3, 2, 2}}));
+  BOOST_TEST(sym_intersects(ellipse4, Box3{{-3, -2, -2}, {0.75, 2, 2}}));
+  BOOST_TEST(sym_intersects(ellipse4, Box3{{-2, 1.25, -2}, {2, 3, 2}}));
+  BOOST_TEST(sym_intersects(ellipse4, Box3{{-2, -3, -2}, {2, 0.75, 2}}));
+  BOOST_TEST(sym_intersects(ellipse4, Box3{{-2, -2, 1.25}, {2, 2, 3}}));
+  BOOST_TEST(sym_intersects(ellipse4, Box3{{-2, -2, -3}, {2, 2, 0.75}}));
   BOOST_TEST(!sym_intersects(ellipse4, Box3{{0.2, 0.2, 0.2}, {0.3, 0.3, 0.3}}));
   BOOST_TEST(!sym_intersects(ellipse4, Box3{{-1, -1, -1}, {0.4, 0.4, 0.4}}));
   BOOST_TEST(!sym_intersects(ellipse4, Box3{{1.7, 1.7, 1.7}, {2, 2, 2}}));
+
+  // ellipsoid [4(x^2 + y^2 + z^2) - 3(xy + xz + yz) <= 1]
+  // intersects the box along an edge
+  constexpr ArborX::Experimental::Ellipsoid<3, Coordinate> rotated_ellipsoid{
+      {0, 0, 0}, {{4, -1.5, -1.5}, {-1.5, 4, -1.5}, {-1.5, -1.5, 4}}};
+  constexpr Box3 edge_box{{0.6, 0.6, -2}, {1, 1, 2}};
+
+  // The witness point belongs to both the ellipsoid and the box.
+  constexpr Point3 witness{0.6, 0.6, 0.45};
+  BOOST_TEST(sym_intersects(witness, edge_box));
+  BOOST_TEST(sym_intersects(rotated_ellipsoid, witness));
+  BOOST_TEST(sym_intersects(rotated_ellipsoid, edge_box));
 }
 
 BOOST_AUTO_TEST_CASE_TEMPLATE(intersects_segment_triangle, Coordinate,
