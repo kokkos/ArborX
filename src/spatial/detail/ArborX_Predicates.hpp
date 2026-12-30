@@ -135,6 +135,8 @@ template <typename Geometry>
 KOKKOS_INLINE_FUNCTION Nearest<Geometry> nearest(Geometry const &geometry,
                                                  int k = 1)
 {
+  if (k < 0)
+    Kokkos::abort("ArborX::nearest: k must be non-negative");
   return Nearest<Geometry>(geometry, k);
 }
 
