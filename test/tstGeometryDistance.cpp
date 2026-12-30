@@ -391,14 +391,13 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(distance_squared_and_less_equal, Coordinate,
       !ArborX::Details::distanceLessEqual(origin, Point{fmax, 0, 0}, huge_r));
   BOOST_TEST(ArborX::Details::distanceLessEqual(origin, Box{}, inf));
 
-  // Subnormal r^2: r just above sqrt(denorm_min / 2) squares to denorm_min,
-  // while sqrt(denorm_min) > r.
-  Coordinate const r_sub =
-      std::nextafter(std::sqrt(denorm_min / static_cast<Coordinate>(2)),
-                     static_cast<Coordinate>(1));
+  // The point lies outside the radius, but both squares round to denorm_min.
   Coordinate const x_sub = std::sqrt(denorm_min);
+  Coordinate const r_sub = static_cast<Coordinate>(0.75) * x_sub;
   Point const p_sub{x_sub, 0, 0};
-  BOOST_TEST(ArborX::Details::distanceLessEqual(origin, p_sub, r_sub) ==
-             (ArborX::distance(origin, p_sub) <= r_sub));
+  BOOST_TEST(r_sub * r_sub == denorm_min);
+  BOOST_TEST(ArborX::Details::distanceSquared(origin, p_sub) == r_sub * r_sub);
+  BOOST_TEST(ArborX::distance(origin, p_sub) > r_sub);
+  BOOST_TEST(!ArborX::Details::distanceLessEqual(origin, p_sub, r_sub));
   BOOST_TEST(ArborX::Details::distanceLessEqual(origin, origin, r_sub));
 }
