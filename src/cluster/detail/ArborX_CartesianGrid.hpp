@@ -40,7 +40,7 @@ public:
   {
     for (int d = 0; d < DIM; ++d)
     {
-      ARBORX_ASSERT(_h[d] > 0);
+      ARBORX_ASSERT(h[d] > 0);
       _h[d] = h[d];
     }
     buildGrid();
