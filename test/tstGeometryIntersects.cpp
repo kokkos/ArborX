@@ -101,6 +101,37 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(intersects_box_box, Coordinate, CoordinatesList)
       sym_intersects(box, Box{{{-0.5, -0.5, -0.5}}, {{0.5, 0.0, 0.5}}}));
 }
 
+struct MixedPrecisionSphere
+{
+  double r;
+  KOKKOS_FUNCTION static ArborX::Point<3, float> centroid() { return {}; }
+  KOKKOS_FUNCTION double radius() const { return r; }
+};
+
+template <>
+struct ArborX::GeometryTraits::dimension<MixedPrecisionSphere>
+    : std::integral_constant<int, 3>
+{};
+template <>
+struct ArborX::GeometryTraits::tag<MixedPrecisionSphere>
+{
+  using type = ArborX::GeometryTraits::SphereTag;
+};
+template <>
+struct ArborX::GeometryTraits::coordinate_type<MixedPrecisionSphere>
+{
+  using type = float;
+};
+
+BOOST_AUTO_TEST_CASE(intersects_mixed_precision_sphere)
+{
+  ArborX::Point<3, float> const point{1, 0, 0};
+  MixedPrecisionSphere const sphere{std::nextafter(1.0, 0.0)};
+  BOOST_TEST(!ArborX::intersects(sphere, point));
+  BOOST_TEST(!ArborX::intersects(point, sphere));
+  BOOST_TEST(sym_intersects(MixedPrecisionSphere{1.0}, point));
+}
+
 BOOST_AUTO_TEST_CASE_TEMPLATE(intersects_sphere_point, Coordinate,
                               CoordinatesList)
 {

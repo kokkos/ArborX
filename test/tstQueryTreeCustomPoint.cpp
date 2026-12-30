@@ -10,6 +10,7 @@
  ****************************************************************************/
 
 #include "ArborX_EnableDeviceTypes.hpp" // ARBORX_DEVICE_TYPES
+#include <ArborX_BruteForce.hpp>
 #include <ArborX_LinearBVH.hpp>
 #include <ArborX_Point.hpp>
 #include <detail/ArborX_Iota.hpp>
@@ -107,4 +108,35 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(bvh_custom_point_query, DeviceType,
   Kokkos::deep_copy(queries, ArborX::intersects(CustomPoint{0.6, 1.5}));
   ARBORX_TEST_QUERY_TREE(space, tree, queries,
                          make_reference_solution<int>({3}, {0, 1}));
+}
+
+KOKKOS_FUNCTION float distance(ArborX::Point<2> const &a, CustomPoint const &b)
+{
+  return (2 * Kokkos::abs(a[0] - b[0])) + Kokkos::abs(a[1] - b[1]);
+}
+
+BOOST_AUTO_TEST_CASE_TEMPLATE(nearest_custom_distance, DeviceType,
+                              ARBORX_DEVICE_TYPES)
+{
+  using ExecutionSpace = DeviceType::execution_space;
+  using MemorySpace = DeviceType::memory_space;
+  ExecutionSpace space;
+
+  Kokkos::View<CustomPoint *, MemorySpace> points("Testing::primitives", 3);
+  auto host = Kokkos::create_mirror_view(points);
+  host(0) = {0, 1};
+  host(1) = {1.5, 0};
+  host(2) = {0, 0};
+  Kokkos::deep_copy(space, points, host);
+
+  // CustomPoint exposes (x, 2*y). The weighted L1 distances are 3, 2, 1,
+  // while Euclidean distance would select points 2 and 0.
+  auto const queries =
+      makeNearestQueries<DeviceType, ArborX::Point<2>>({{{0, 1}, 2}}, space);
+  auto const reference = make_reference_solution<int>({2, 1}, {0, 2});
+  ArborX::Details::Iota<MemorySpace> const indices(points.size());
+  ArborX::BoundingVolumeHierarchy const bvh(space, indices, points);
+  ArborX::BruteForce const brute_force(space, indices, points);
+  ARBORX_TEST_QUERY_TREE(space, bvh, queries, reference);
+  ARBORX_TEST_QUERY_TREE(space, brute_force, queries, reference);
 }

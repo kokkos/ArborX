@@ -28,6 +28,16 @@ namespace ArborX
 namespace Details
 {
 
+template <typename Point, typename Coordinate>
+KOKKOS_INLINE_FUNCTION bool withinEpsilon(Point const &a, Point const &b,
+                                          Coordinate eps)
+{
+  if constexpr (is_builtin_distance_geometry_v<Point>)
+    return Details::distanceLessEqual(a, b, eps);
+  else
+    return distance(a, b) <= eps;
+}
+
 template <typename MemorySpace, Details::Concepts::Primitives Primitives,
           typename DenseCellOffsets, typename Permutation>
 struct CountUpToN_DenseBox
@@ -77,7 +87,7 @@ struct CountUpToN_DenseBox
       for (int jj = cell_start; jj < cell_end; ++jj)
       {
         int j = _permute(jj);
-        if (Details::distanceLessEqual(query_point, _primitives(j), eps))
+        if (Details::withinEpsilon(query_point, _primitives(j), eps))
         {
           if (Kokkos::atomic_inc_fetch(&count) >= _n)
             return ArborX::CallbackTreeTraversalControl::early_exit;
@@ -165,7 +175,7 @@ struct FDBSCANDenseBoxCallback
         if (_union_find.representative(i) == _union_find.representative(j))
           break;
 
-        if (Details::distanceLessEqual(query_point, _primitives(j), eps))
+        if (Details::withinEpsilon(query_point, _primitives(j), eps))
         {
           // We connected to at least one point in the dense box, thus we
           // connected to all of them, so may terminate

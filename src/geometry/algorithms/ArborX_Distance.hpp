@@ -12,7 +12,11 @@
 #define ARBORX_DETAILS_GEOMETRY_DISTANCE_HPP
 
 #include "ArborX_Equals.hpp"
+#include <ArborX_Box.hpp>
 #include <ArborX_GeometryTraits.hpp>
+#include <ArborX_Point.hpp>
+#include <ArborX_Segment.hpp>
+#include <ArborX_Tetrahedron.hpp>
 #include <ArborX_Triangle.hpp>
 #include <algorithms/ArborX_ClosestPoint.hpp>
 #include <algorithms/ArborX_ReverseDispatch.hpp>
@@ -40,6 +44,28 @@ struct distanceSquared
 
 namespace Details
 {
+// A geometry tag selects the Euclidean implementation, but an adapted
+// geometry can override distance through argument-dependent lookup.
+template <typename Geometry>
+inline constexpr bool is_builtin_distance_geometry_v = false;
+template <int DIM, typename T>
+inline constexpr bool is_builtin_distance_geometry_v<Point<DIM, T>> =
+    std::is_arithmetic_v<T>;
+template <int DIM, typename T>
+inline constexpr bool is_builtin_distance_geometry_v<Box<DIM, T>> =
+    std::is_arithmetic_v<T>;
+template <int DIM, typename T>
+inline constexpr bool is_builtin_distance_geometry_v<Triangle<DIM, T>> =
+    std::is_arithmetic_v<T>;
+template <int DIM, typename T>
+inline constexpr bool
+    is_builtin_distance_geometry_v<Experimental::Segment<DIM, T>> =
+        std::is_arithmetic_v<T>;
+template <typename T>
+inline constexpr bool
+    is_builtin_distance_geometry_v<ExperimentalHyperGeometry::Tetrahedron<T>> =
+        std::is_arithmetic_v<T>;
+
 template <typename Geometry1, typename Geometry2>
 concept HasDistanceSquared =
     Dispatch::CanApply<
@@ -54,6 +80,11 @@ concept HasDistanceSquared =
              GeometryTraits::tag_t<Geometry2>, GeometryTraits::tag_t<Geometry1>,
              std::remove_cvref_t<Geometry2>, std::remove_cvref_t<Geometry1>>,
          std::remove_cvref_t<Geometry2>, std::remove_cvref_t<Geometry1>>);
+
+template <typename Geometry1, typename Geometry2>
+concept HasBuiltinDistanceSquared = is_builtin_distance_geometry_v<Geometry1> &&
+                                    is_builtin_distance_geometry_v<Geometry2> &&
+                                    HasDistanceSquared<Geometry1, Geometry2>;
 
 template <typename Geometry1, typename Geometry2>
   requires HasDistanceSquared<Geometry1, Geometry2>
@@ -90,13 +121,15 @@ KOKKOS_INLINE_FUNCTION bool distanceLessEqual(Geometry1 const &geometry1,
                                               Geometry2 const &geometry2,
                                               Radius const &radius)
 {
-  if constexpr (HasDistanceSquared<Geometry1, Geometry2>)
+  if constexpr (HasBuiltinDistanceSquared<Geometry1, Geometry2>)
   {
     using Coordinate = decltype(Details::distanceSquared(geometry1, geometry2));
-    if constexpr (std::is_floating_point_v<Coordinate>)
+    // Keep the original comparison when the radius has a different type.
+    // Narrowing it can turn a near miss into an intersection.
+    if constexpr (std::is_floating_point_v<Coordinate> &&
+                  std::same_as<Coordinate, Radius>)
     {
-      auto const r = static_cast<Coordinate>(radius);
-      if (!(r >= 0)) [[unlikely]]
+      if (!(radius >= 0)) [[unlikely]]
         return false;
 
       constexpr auto eps =
@@ -106,7 +139,7 @@ KOKKOS_INLINE_FUNCTION bool distanceLessEqual(Geometry1 const &geometry1,
       constexpr auto inf =
           KokkosExt::ArithmeticTraits::infinity<Coordinate>::value;
 
-      auto const r_sq = r * r;
+      auto const r_sq = radius * radius;
       auto const d_sq = Details::distanceSquared(geometry1, geometry2);
       // Fast reject: guaranteed sqrt(d_sq) > r (also rejects d_sq == +inf when
       // r_sq * (1 + 2 * eps) is finite).
@@ -123,7 +156,7 @@ KOKKOS_INLINE_FUNCTION bool distanceLessEqual(Geometry1 const &geometry1,
 
       // Exact fallback for the 1-ULP band around r^2, subnormal/overflowing
       // r^2, or NaN d_sq.
-      return Kokkos::sqrt(d_sq) <= r;
+      return Kokkos::sqrt(d_sq) <= radius;
     }
   }
   return ::ArborX::distance(geometry1, geometry2) <= radius;

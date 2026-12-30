@@ -260,7 +260,7 @@ inline constexpr bool is_nearest_predicate_v =
 
 template <typename Geometry1, typename Geometry2, typename Coordinate>
 concept HasMatchingDistanceSquared =
-    HasDistanceSquared<Geometry1, Geometry2> &&
+    HasBuiltinDistanceSquared<Geometry1, Geometry2> &&
     std::same_as<decltype(distanceSquared(std::declval<Geometry1 const &>(),
                                           std::declval<Geometry2 const &>())),
                  Coordinate>;
