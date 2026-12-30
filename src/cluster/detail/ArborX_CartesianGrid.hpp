@@ -95,16 +95,10 @@ private:
     auto const &max_corner = _bounds.maxCorner();
     for (int d = 0; d < DIM; ++d)
     {
+      // If the extent is a multiple of h, points on the upper boundary need an
+      // extra cell. Otherwise, their index is the same as in another row.
       auto delta = max_corner[d] - min_corner[d];
-      if (delta != 0)
-      {
-        _n[d] = std::ceil(delta / _h[d]);
-        ARBORX_ASSERT(_n[d] > 0);
-      }
-      else
-      {
-        _n[d] = 1;
-      }
+      _n[d] = (size_t)Kokkos::floor(delta / _h[d]) + 1;
     }
 
     // Catch potential overflow in grid cell indices early. This is a

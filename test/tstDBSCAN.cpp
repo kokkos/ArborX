@@ -275,6 +275,13 @@ void dbscan_f(ArborX::DBSCAN::Implementation impl,
   }
 
   {
+    // The grid cell length is 1, and the second point is on the upper boundary
+    auto points = toView<DeviceType, Point>({{{0, 1, 0}}, {{2, 0, 0}}});
+
+    BOOST_TEST(verify_dbscan(points, std::sqrt((Coordinate)3), 2));
+  }
+
+  {
     auto points = toView<DeviceType, Point>(
         {{{0, 0, 0}}, {{1, 1, 1}}, {{3, 3, 3}}, {{6, 6, 6}}});
 
