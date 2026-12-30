@@ -60,6 +60,14 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(dendrogram_union_find, DeviceType,
   ExecutionSpace space;
 
   {
+    // An empty edge list produces an empty dendrogram.
+    auto [parents, heights] =
+        buildDendrogram(space, std::vector<WeightedEdge>{});
+    BOOST_TEST(parents.size() == 0);
+    BOOST_TEST(heights.size() == 0);
+  }
+
+  {
     // Dendrogram (sorted edge indices)
     // --0--
     // |   |
