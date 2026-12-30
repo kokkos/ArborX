@@ -118,8 +118,8 @@ KOKKOS_FUNCTION float distance(ArborX::Point<2> const &a, CustomPoint const &b)
 BOOST_AUTO_TEST_CASE_TEMPLATE(nearest_custom_distance, DeviceType,
                               ARBORX_DEVICE_TYPES)
 {
-  using ExecutionSpace = DeviceType::execution_space;
-  using MemorySpace = DeviceType::memory_space;
+  using ExecutionSpace = typename DeviceType::execution_space;
+  using MemorySpace = typename DeviceType::memory_space;
   ExecutionSpace space;
 
   Kokkos::View<CustomPoint *, MemorySpace> points("Testing::primitives", 3);
