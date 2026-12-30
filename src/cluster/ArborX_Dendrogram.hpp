@@ -49,6 +49,10 @@ struct Dendrogram
       : _parents("ArborX::Dendrogram::parents", 0)
       , _parent_heights("ArborX::Dendrogram::parent_heights", 0)
   {
+    // An empty edge list produces an empty dendrogram.
+    if (edges.size() == 0)
+      return;
+
     Kokkos::Profiling::pushRegion("ArborX::Dendrogram::Dendrogram");
 
     namespace KokkosExt = ArborX::Details::KokkosExt;
