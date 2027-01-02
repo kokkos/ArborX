@@ -107,24 +107,29 @@ void dbscan(MPI_Comm comm, ExecutionSpace const &space,
 #if KOKKOS_VERSION_LESS(5, 3, 0) // FIXME
   num_compressed = 0;
 #endif
-  Kokkos::parallel_scan(
-      prefix + "compress", Kokkos::RangePolicy(space, 0, n_ghost),
-      KOKKOS_LAMBDA(std::uint64_t i, std::uint64_t & update, bool is_final) {
-        if (ghost_labels(i) != -1)
-        {
-          if (is_final)
+  {
+    auto ghost_ranks_clone = KokkosExt::clone(space, ghost_ranks);
+    auto ghost_ids_clone = KokkosExt::clone(space, ghost_ids);
+    auto ghost_labels_clone = KokkosExt::clone(space, ghost_labels);
+    Kokkos::parallel_scan(
+        prefix + "compress", Kokkos::RangePolicy(space, 0, n_ghost),
+        KOKKOS_LAMBDA(std::uint64_t i, std::uint64_t & update, bool is_final) {
+          if (ghost_labels_clone(i) != -1)
           {
-            ghost_ranks(update) = ghost_ranks(i);
-            ghost_ids(update) = ghost_ids(i);
-            ghost_labels(update) = ghost_labels(i);
+            if (is_final)
+            {
+              ghost_ranks(update) = ghost_ranks_clone(i);
+              ghost_ids(update) = ghost_ids_clone(i);
+              ghost_labels(update) = ghost_labels_clone(i);
+            }
+            ++update;
           }
-          ++update;
-        }
-      },
-      num_compressed);
-  Kokkos::resize(space, ghost_ranks, num_compressed);
-  Kokkos::resize(space, ghost_ids, num_compressed);
-  Kokkos::resize(space, ghost_labels, num_compressed);
+        },
+        num_compressed);
+    Kokkos::resize(space, ghost_ranks, num_compressed);
+    Kokkos::resize(space, ghost_ids, num_compressed);
+    Kokkos::resize(space, ghost_labels, num_compressed);
+  }
   Details::communicateNeighborDataBack(comm, space, ghost_ranks, ghost_ids,
                                        ghost_labels);
   Details::KokkosExt::sortByKey(space, ghost_ids, ghost_labels);
