@@ -47,6 +47,7 @@ private:
 public:
   using memory_space = MemorySpace;
   static_assert(Kokkos::is_memory_space<MemorySpace>::value);
+  using index_type = int;
   using size_type = typename MemorySpace::size_type;
   using bounding_volume_type = BoundingVolume;
   using value_type = typename BottomTree::value_type;
