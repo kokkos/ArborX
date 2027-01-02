@@ -23,7 +23,7 @@ jobs:
         path: source
 
     - name: Set up Spack
-      uses: spack/setup-spack@v3.0.0
+      uses: spack/setup-spack@v4.0.0
       with:
         spack_ref: v1.2.2
         packages_ref: v2026.06.0

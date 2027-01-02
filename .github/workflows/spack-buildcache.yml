@@ -27,7 +27,7 @@ jobs:
       uses: actions/checkout@v7.0.1
 
     - name: Setup Spack
-      uses: spack/setup-spack@v3.0.0
+      uses: spack/setup-spack@v4.0.0
       with:
         spack_ref: v1.2.2
         packages_ref: v2026.06.0

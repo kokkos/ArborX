@@ -18,10 +18,10 @@ workflows:
         - 'pantheongpu/setup-pantheonsim@v0.1.4'
     '.github/workflows/spack-buildcache.yml':
         - 'actions/checkout@v7.0.1'
-        - 'spack/setup-spack@v3.0.0'
+        - 'spack/setup-spack@v4.0.0'
     '.github/workflows/spack-ci.yaml':
         - 'actions/checkout@v7.0.1'
-        - 'spack/setup-spack@v3.0.0'
+        - 'spack/setup-spack@v4.0.0'
     '.github/workflows/verify-lockfile.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/windows.yml':
@@ -43,9 +43,9 @@ dependencies:
         commit: 'sha1-55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         owner_id: 44036562
         repo_id: 215566462
-    'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd':
-        ref: 'v6.0.2'
-        commit: 'sha1-de0fac2e4500dabe0009e67214ff5f5447ce83dd'
+    'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1':
+        ref: 'v7.0.1'
+        commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
         owner_id: 44036562
         repo_id: 197814629
     'actions/checkout@v6':
@@ -119,13 +119,13 @@ dependencies:
         repo_id: 1387928956
         uses:
             - 'pantheongpu/pantheonsim@840bbf6c281b973d62ea300d27c9c3fd6e929941'
-    'spack/setup-spack@v3.0.0':
-        ref: 'v3.0.0'
-        commit: 'sha1-16b756799ede8b28951287f89bcd3fdb32ec1ca3'
+    'spack/setup-spack@v4.0.0':
+        ref: 'v4.0.0'
+        commit: 'sha1-e05bc5fa064a33c18d30e76b797adbb8e112baa0'
         owner_id: 25539161
         repo_id: 383070686
         uses:
-            - 'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd'
+            - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
     'step-security/harden-runner@v2.24.1':
         ref: 'v2.24.1'
         commit: 'sha1-2729a7c62761011636927c1fdd6ae297c79cf96c'
